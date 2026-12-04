@@ -1059,7 +1059,7 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
 
           <div className="bg-black/50 border border-cyan-500/20 rounded-xl p-4">
             <div className="flex items-center justify-between mb-3">
-              <h4 className="text-cyan-300 text-xs tracking-widest">ONLINE ADVIS DEVICES</h4>
+              <h4 className="text-cyan-300 text-xs tracking-widest">ENROLLED ADVIS DEVICES</h4>
               <span className="text-[10px] text-cyan-500/60">{devices.filter(d => d.status === "ONLINE").length} ONLINE</span>
             </div>
             <div className="space-y-2">
@@ -1072,9 +1072,9 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
                         <span className="block text-xs text-cyan-100 truncate">{device.name} {device.current ? "(THIS DEVICE)" : ""} {device.role === "OWNER" ? "· OWNER" : ""}</span>
                         <span className="block text-[10px] text-cyan-500/60 truncate">{device.platform}</span>
                         <span className="block text-[9px] text-cyan-300/60 truncate">
-                          {device.agentVersion && device.agentVersion !== "web" ? "AGENT " + device.agentVersion : "BROWSER CLIENT"}
-                          {" · "}{deviceKind(device) === "desktop" ? "DESKTOP AGENT" : deviceKind(device) === "tab" ? "TAB ONLY" : "SHARING NOT ADVERTISED"}
-                          {device.unattendedReady ? " · UNATTENDED READY" : ""}
+                          {deviceKind(device) === "desktop"
+                            ? "DESKTOP AGENT" + (device.agentVersion && device.agentVersion !== "web" && device.agentVersion !== "unknown" ? " · " + device.agentVersion : "")
+                            : deviceKind(device) === "tab" ? "BROWSER CLIENT · TAB ONLY" : "SHARING NOT ADVERTISED"}
                         </span>
                       </span>
                     </span>
