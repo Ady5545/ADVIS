@@ -102,7 +102,7 @@ export function ViewModal({
   if (currentView === 'home' || currentView === 'devices') return null;
   if (!ownerPaired && ['history', 'memory', 'projects'].includes(currentView)) {
     return <div role="dialog" aria-modal="true" aria-label="Owner workspace required" className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4">
-      <section className="max-w-md rounded-xl border border-cyan-400/60 bg-slate-950 p-5 text-white">
+      <section className="advis-sheet w-full max-w-md p-5 text-white">
         <h2 className="mb-2 text-lg font-semibold">Owner workspace required</h2>
         <p className="mb-4 text-sm text-slate-300">Open the one-time owner setup link from your local ADVIS terminal to access history, memory, or projects.</p>
         <button autoFocus type="button" className="rounded-md border border-cyan-400 px-3 py-2" onClick={() => setView('home')}
@@ -391,23 +391,24 @@ export function ViewModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="absolute inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center p-8 pointer-events-auto"
+        className="absolute inset-0 z-40 bg-[#050a0bde] flex items-center justify-center p-2.5 sm:p-8 pointer-events-auto"
       >
         <motion.div 
           initial={{ scale: 0.95, y: 20 }}
           animate={{ scale: 1, y: 0 }}
           exit={{ scale: 0.95, y: 20 }}
-          className="w-full max-w-4xl max-h-full bg-black/80 border border-cyan-500/40 rounded-xl shadow-[0_0_50px_rgba(0,255,255,0.15)] flex flex-col overflow-hidden"
+          className="advis-sheet w-full max-w-4xl max-h-full flex flex-col overflow-hidden"
         >
-          <div className="flex justify-between items-center p-4 border-b border-cyan-500/30 bg-cyan-950/20">
-            <h2 className="text-xl font-mono tracking-widest text-cyan-400 uppercase drop-shadow-[0_0_8px_rgba(0,255,255,0.5)]">
-              {currentView} MODULE
-            </h2>
-            <button onClick={() => setView('home')} className="text-cyan-500/50 hover:text-cyan-400 transition-colors bg-cyan-500/10 hover:bg-cyan-500/20 p-2 rounded-lg">
-              <X size={20} />
+          <header className="advis-sheet-header flex justify-between items-center gap-2 p-4 sm:p-5">
+            <div>
+              <small className="advis-kicker">ADVIS workspace</small>
+              <h2>{{memory: 'Memory core', history: 'History', projects: 'Projects', status: 'System status', settings: 'Settings'}[currentView] ?? currentView}</h2>
+            </div>
+            <button type="button" aria-label={`Close ${currentView}`} onClick={() => setView('home')} className="advis-icon-button">
+              <X size={20} aria-hidden="true" />
             </button>
-          </div>
-          <div className="p-8 overflow-y-auto flex-1 font-mono custom-scrollbar">
+          </header>
+          <div className="p-4 sm:p-7 overflow-y-auto flex-1 custom-scrollbar">
             {renderContent()}
           </div>
         </motion.div>

@@ -59,3 +59,461 @@
   90% { opacity: 1; }
   100% { transform: translateY(150px); opacity: 0; }
 }
+
+/* ADVIS command console. Tokens are shared with the standalone scratchpad. */
+@layer base {
+  :root {
+    --advis-ground: #080f12;
+    --advis-panel: #101c20;
+    --advis-raised: #16252a;
+    --advis-rule: #2a4349;
+    --advis-ink: #edf6f4;
+    --advis-muted: #afc3c4;
+    --advis-accent: color-mix(in srgb, var(--primary) 60%, #d8fff4);
+    --advis-signal: color-mix(in srgb, var(--primary) 30%, #102122);
+    --advis-radius: 16px;
+  }
+}
+
+@layer components {
+  .advis-shell {
+    height: 100dvh;
+    background: var(--advis-ground);
+    color: var(--advis-ink);
+    color-scheme: dark;
+    isolation: isolate;
+  }
+
+  .advis-shell ::selection, .advis-scratchpad ::selection {
+    background: var(--advis-accent);
+    color: #0b2022;
+  }
+
+  .advis-console {
+    --advis-gutter: clamp(12px, 1.6vw, 24px);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: var(--advis-gutter);
+    padding: var(--advis-gutter);
+    padding-top: max(var(--advis-gutter), env(safe-area-inset-top));
+    padding-bottom: max(var(--advis-gutter), env(safe-area-inset-bottom));
+  }
+
+  .advis-console-hidden { visibility: hidden; }
+  .advis-mobile-rail { display: none; }
+  .advis-workbench {
+    display: grid;
+    grid-template-columns: minmax(176px, 216px) minmax(0, 1fr) minmax(270px, 360px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "rail stage thread" "rail readout thread";
+    gap: 14px;
+    min-height: 0;
+  }
+
+  .advis-desktop-rail {
+    grid-area: rail;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--advis-rule) transparent;
+    pointer-events: auto;
+    background: color-mix(in srgb, var(--advis-panel) 92%, transparent);
+    border: 1px solid var(--advis-rule);
+    border-radius: var(--advis-radius);
+  }
+
+  .advis-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 12px;
+    white-space: nowrap;
+    color: var(--advis-ink);
+  }
+  .advis-brand-symbol {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--advis-signal);
+    color: var(--advis-accent);
+  }
+  .advis-brand-symbol svg { width: 25px; height: 25px; }
+  .advis-brand strong {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 750;
+    letter-spacing: .13em;
+    line-height: 1.1;
+  }
+  .advis-brand small {
+    display: block;
+    margin-top: 4px;
+    color: var(--advis-muted);
+    font-size: .71rem;
+  }
+  .advis-navigation { padding: 0 8px 12px; display: grid; gap: 3px; }
+  .advis-nav-item {
+    min-height: 44px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    border-radius: 9px;
+    padding: 6px 9px;
+    color: var(--advis-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    text-align: left;
+    font-size: .85rem;
+    cursor: pointer;
+  }
+  .advis-nav-item:hover { color: var(--advis-ink); background: var(--advis-raised); }
+  .advis-nav-item[aria-current='page'] {
+    background: var(--advis-signal);
+    color: var(--advis-accent);
+    border-color: var(--advis-rule);
+    font-weight: 650;
+  }
+  .advis-telemetry {
+    padding: 10px 8px 8px;
+    border-top: 1px solid var(--advis-rule);
+  }
+
+  .advis-stage {
+    grid-area: stage;
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    border: 1px solid var(--advis-rule);
+    border-radius: var(--advis-radius);
+    background: linear-gradient(125deg, rgba(11, 20, 23, .94), transparent 56%),
+      linear-gradient(0deg, rgba(10, 21, 23, .85), transparent 30%);
+  }
+  .advis-stage-caption { padding: clamp(16px, 3vw, 40px); z-index: 1; }
+  .advis-core-viewport {
+    position: absolute;
+    inset: min(27%, 145px) 14px 61px;
+    pointer-events: none;
+  }
+  .advis-kicker {
+    color: var(--advis-accent);
+    font: 650 .69rem/1.3 ui-monospace, monospace;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .advis-stage-caption h1 {
+    color: var(--advis-ink);
+    font-size: clamp(2rem, 4.6vw, 4.5rem);
+    font-weight: 720;
+    line-height: .97;
+    margin-top: 5px;
+    letter-spacing: -.055em;
+  }
+  .advis-stage-caption p {
+    max-width: 28ch;
+    margin-top: 9px;
+    color: var(--advis-muted);
+    line-height: 1.35;
+    font-size: .9rem;
+  }
+  .advis-aperture { position: absolute; inset: 16px; display: grid; grid-template: 1fr 1fr / 1fr 1fr; opacity: .63; }
+  .advis-aperture i { --fid: var(--advis-accent); width: 13px; height: 13px; border: 0 solid var(--fid); }
+  .advis-aperture i:nth-child(1) { opacity: 0; border-top-width: 1px; border-left-width: 1px; }
+  .advis-aperture i:nth-child(2) { justify-self: end; border-top-width: 1px; border-right-width: 1px; }
+  .advis-aperture i:nth-child(3) { align-self: end; border-bottom-width: 1px; border-left-width: 1px; }
+  .advis-aperture i:nth-child(4) { place-self: end; border-bottom-width: 1px; border-right-width: 1px; }
+
+  .advis-stage-access {
+    position: relative;
+    margin: 10px clamp(8px, 1.7vw, 26px) 12px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    pointer-events: auto;
+  }
+  .advis-stage-access button {
+    display: flex;
+    min-width: 0;
+    min-height: 44px;
+    gap: 7px;
+    align-items: center;
+    padding: 5px 9px;
+    color: var(--advis-ink);
+    font-size: .79rem;
+    line-height: 1.15;
+    text-align: left;
+    background: color-mix(in srgb, var(--advis-panel) 94%, transparent);
+    border: 1px solid var(--advis-rule);
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .advis-stage-access button:hover { background: var(--advis-raised); border-color: var(--advis-accent); }
+  .advis-stage-access svg { color: var(--advis-accent); flex: none; }
+  .advis-stage-access svg:last-child { margin-left: auto; }
+
+  .advis-conversation {
+    grid-area: thread;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    pointer-events: auto;
+    background: color-mix(in srgb, var(--advis-panel) 96%, transparent);
+    border: 1px solid var(--advis-rule);
+    border-radius: var(--advis-radius);
+    overflow: hidden;
+  }
+  .advis-conversation-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--advis-rule);
+  }
+  .advis-conversation-header h2 { font-size: .95rem; font-weight: 680; }
+  .advis-conversation-header span { color: var(--advis-accent); }
+  .advis-transcript { display: flex; flex-direction: column; min-height: 0; gap: 14px; overflow-y: auto; padding: 15px; }
+  .advis-turn { display: grid; min-width: 0; max-width: min(100%, 42rem); gap: 5px; align-self: flex-start; }
+  .advis-turn-user { align-self: flex-end; max-width: min(95%, 42rem); }
+  .advis-turn-label {
+    color: var(--advis-muted);
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: .7rem;
+  }
+  .advis-turn-label span { color: var(--advis-accent); font-weight: 700; }
+  .advis-turn-label time { font-family: ui-monospace, monospace; }
+  .advis-turn-user .advis-turn-label { justify-content: flex-end; }
+  .advis-turn-body {
+    border: 1px solid var(--advis-rule);
+    border-inline-start-color: var(--advis-accent);
+    border-radius: 4px 10px 10px 10px;
+    background: var(--advis-raised);
+    padding: 10px 12px;
+  }
+  .advis-turn-user .advis-turn-body {
+    border-color: var(--advis-rule);
+    border-radius: 10px 4px 10px 10px;
+    background: var(--advis-signal);
+  }
+  .advis-turn-copy { color: var(--advis-ink); font-size: .9rem; line-height: 1.48; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .advis-restore-conversation { align-self: start; margin: 14px; min-height: 44px; border: 1px solid var(--advis-rule); border-radius: 9px; color: var(--advis-accent); }
+
+  .advis-aux { grid-area: readout; min-width: 0; pointer-events: auto; }
+  .advis-system-stack { display: grid; gap: 7px; min-width: 0; }
+  .advis-aux .advis-system-stack { grid-template-columns: .88fr 1.35fr .77fr; }
+  .advis-system-tile {
+    min-width: 0;
+    position: relative;
+    background: var(--advis-panel);
+    border: 1px solid var(--advis-rule);
+    border-radius: 12px;
+    padding: 10px;
+    overflow: hidden;
+  }
+  .advis-system-tile h3 {
+    color: var(--advis-muted);
+    font-size: .72rem;
+    font-weight: 650;
+    margin: 0 0 7px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .advis-system-tile h3::before { content: ''; height: 7px; width: 7px; border: 1px solid var(--advis-accent); transform: rotate(45deg); }
+  .advis-system-tile :where([class*='text-cyan-500/'], [class*='text-cyan-400/']) { color: var(--advis-muted); }
+  .advis-clock { color: var(--advis-ink); font-size: clamp(1.25rem, 2.4vw, 2.1rem); font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.12; }
+  .advis-battery { position: relative; width: 82px; height: 82px; margin: 0 auto; }
+
+  .advis-composer-dock { grid-row: 2; }
+  .advis-composer {
+    position: relative;
+    display: grid;
+    gap: 6px;
+    width: min(100%, 900px);
+    margin-inline: auto;
+    background: var(--advis-panel);
+    border: 1px solid var(--advis-rule);
+    border-radius: var(--advis-radius);
+    padding: 8px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, .3);
+    z-index: 1;
+  }
+  .advis-compose-field {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 4px;
+    padding: 4px;
+    background: var(--advis-ground);
+    border: 1px solid var(--advis-rule);
+    border-radius: 11px;
+  }
+  .advis-compose-field:focus-within { border-color: var(--advis-accent); }
+  .advis-draft {
+    flex: 1;
+    min-width: 0;
+    max-height: 104px;
+    resize: none;
+    overflow-y: auto;
+    padding: 7px 3px;
+    background: transparent;
+    border: 0;
+    color: var(--advis-ink);
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .advis-draft::placeholder { color: var(--advis-muted); opacity: 1; }
+  .advis-icon-button {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    flex: none;
+    width: 44px;
+    min-height: 44px;
+    border-radius: 8px;
+    color: var(--advis-muted);
+    border: 1px solid transparent;
+    cursor: pointer;
+  }
+  .advis-icon-button:hover, .advis-mic-active { color: var(--advis-accent); background: var(--advis-raised); }
+  .advis-send { color: #081d20; background: var(--advis-accent); }
+  .advis-send:hover:not(:disabled) { color: #081d20; background: color-mix(in srgb, var(--advis-accent) 85%, white); }
+  .advis-icon-button:disabled { opacity: .45; cursor: not-allowed; }
+  .advis-attachment {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: start;
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 8px;
+    background: var(--advis-raised);
+    border-radius: 7px;
+    color: var(--advis-accent);
+    font-size: .8rem;
+  }
+  .advis-attachment span { min-width: 0; overflow-wrap: anywhere; }
+  .advis-voice-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; color: var(--advis-muted); font-size: .73rem; }
+  .advis-voice-tools :where(button, summary) { min-height: 32px; color: var(--advis-ink); }
+  .advis-voice-tools summary { display: flex; align-items: center; }
+  .advis-voice-options {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 2;
+    display: grid;
+    width: min(21rem, 100%);
+    max-height: min(55dvh, 28rem);
+    overflow: auto;
+    gap: 10px;
+    padding: 14px;
+    color: var(--advis-ink);
+    background: var(--advis-panel);
+    border: 1px solid var(--advis-rule);
+    border-radius: var(--advis-radius);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
+  }
+  .advis-voice-options :where(select, textarea) { min-height: 37px; border: 1px solid var(--advis-rule); color: var(--advis-ink); }
+  .advis-command-footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; border-top: 1px solid var(--advis-rule); padding: 3px 1px 0; }
+  .advis-inline-status { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; font: 600 .69rem/1.2 ui-monospace, monospace; }
+  .advis-command-actions { display: flex; align-items: center; gap: 3px; margin-inline-start: auto; }
+  .advis-command-actions button { min-height: 38px; min-width: 42px; display: grid; place-items: center; border-radius: 8px; color: var(--advis-accent); }
+  .advis-command-actions button:first-child { padding-inline: 8px; background: var(--advis-signal); border: 1px solid var(--advis-rule); white-space: nowrap; }
+  .advis-command-actions button:hover { background: var(--advis-raised); }
+
+  .advis-sheet {
+    color: var(--advis-ink);
+    color-scheme: dark;
+    background: var(--advis-panel);
+    border: 1px solid var(--advis-rule);
+    border-radius: var(--advis-radius);
+    box-shadow: 0 24px 70px #0009;
+    scrollbar-width: thin;
+    scrollbar-color: var(--advis-rule) var(--advis-panel);
+  }
+  .advis-sheet::backdrop { background: #050a0bd9; }
+  .advis-sheet-header { border-bottom: 1px solid var(--advis-rule); background: var(--advis-panel); }
+  .advis-sheet-header h2, .advis-sheet-title { color: var(--advis-ink); font-size: clamp(1.25rem, 3vw, 1.9rem); font-weight: 700; letter-spacing: -.025em; }
+  .advis-sheet-header small { display: block; margin-block-end: 3px; }
+  .advis-sheet :where(section):not([aria-label='Live screen viewer']) {
+    border-color: var(--advis-rule);
+  }
+  .advis-sheet :where(input:not([type='range'], [type='checkbox'], [type='radio']), select, textarea) {
+    background-color: var(--advis-ground);
+    border-color: var(--advis-rule);
+  }
+  .advis-sheet :where([class*='text-cyan-500/'], [class*='text-cyan-400/']) { color: var(--advis-muted); }
+  .advis-sheet .advis-mission-grid :where(section) {
+    background: var(--advis-raised);
+    border-radius: 11px;
+  }
+  .advis-scratchpad { background: var(--advis-ground); color: var(--advis-ink); color-scheme: dark; }
+  .advis-shell .advis-spatial-panel {
+    background: color-mix(in srgb, var(--advis-panel) 95%, transparent);
+    border-color: var(--advis-rule);
+    color: var(--advis-ink);
+    mix-blend-mode: normal;
+    box-shadow: none;
+    max-width: min(340px, calc(100vw - 24px));
+  }
+
+  @media (max-width: 1199px) {
+    .advis-workbench { grid-template-rows: minmax(0, 1fr); grid-template-areas: "rail stage thread"; grid-template-columns: minmax(162px, 184px) minmax(0, 1fr) minmax(244px, 310px); }
+    .advis-aux, .advis-telemetry { display: none; }
+  }
+  @media (max-width: 960px) {
+    .advis-console { gap: 8px; grid-template-rows: auto minmax(0, 1fr) auto; }
+    .advis-workbench { grid-row: 2; }
+    .advis-composer-dock { grid-row: 3; }
+    .advis-desktop-rail { display: none; }
+    .advis-mobile-rail { display: block; min-width: 0; }
+    .advis-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(112px, .84fr) minmax(88px, 1fr); grid-template-areas: "stage" "thread"; gap: 8px; }
+    .advis-mobile-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      border-bottom: 1px solid var(--advis-rule);
+      pointer-events: auto;
+      background: color-mix(in srgb, var(--advis-ground) 92%, transparent);
+    }
+    .advis-mobile-nav .advis-brand { padding: 4px 2px 6px 0; }
+    .advis-mobile-nav .advis-brand-symbol { width: 30px; height: 30px; }
+    .advis-mobile-nav .advis-brand-symbol svg { width: 21px; height: 21px; }
+    .advis-mobile-nav .advis-brand small { display: none; }
+    .advis-mobile-destinations { display: flex; min-width: 0; overflow: auto; gap: 4px; scrollbar-width: none; padding: 4px 3px 5px; }
+    .advis-mobile-destinations .advis-nav-item { gap: 4px; min-height: 44px; flex: none; padding: 4px 8px; font-size: .75rem; }
+    .advis-mobile-destinations .advis-nav-item:focus-visible { outline-offset: -2px; }
+    .advis-stage-caption { padding: 12px 14px; max-width: 72%; }
+    .advis-core-viewport { inset: 10px 5px 55px 49%; }
+    .advis-stage-caption h1 { font-size: clamp(2rem, 9vw, 3.3rem); }
+    .advis-stage-caption p { font-size: .8rem; }
+    .advis-aperture { inset: 9px; }
+    .advis-stage-access { margin: 0 7px 7px; gap: 4px; }
+    .advis-stage-access button { font-size: .72rem; padding-inline: 6px; }
+    .advis-stage-access svg:last-child { display: none; }
+    .advis-conversation-header { padding: 8px 12px; }
+    .advis-transcript { padding: 10px; }
+    .advis-shell .advis-spatial-primary { left: 12px; top: 12px; }
+    .advis-shell .advis-spatial-detail { right: 12px; top: auto; bottom: 12px; max-height: 38dvh; overflow-y: auto; }
+  }
+  @media (max-width: 430px) {
+    .advis-mobile-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .advis-mobile-nav .advis-brand { padding-bottom: 0; }
+    .advis-mobile-destinations { overscroll-behavior-inline: contain; }
+  }
+  @media (max-height: 610px) and (max-width: 960px) {
+    .advis-stage-caption p { display: none; }
+    .advis-stage-caption h1 { font-size: 1.6rem; }
+    .advis-console { gap: 5px; --advis-gutter: 6px; }
+    .advis-workbench { grid-template-rows: minmax(95px, .8fr) minmax(44px, 1fr); gap: 5px; }
+  }
+}

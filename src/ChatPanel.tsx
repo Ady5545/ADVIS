@@ -10,27 +10,26 @@ export function ChatPanel({ messages, systemState, reducedMotion = false }: { me
   }, [messages, reducedMotion]);
 
   return (
-    <div role="log" aria-label="Conversation" className="flex flex-col gap-4 h-full overflow-y-auto pr-4 pb-32 pt-10 custom-scrollbar pointer-events-auto mask-image-both">
+    <div role="log" aria-label="Conversation" className="advis-transcript custom-scrollbar">
       <AnimatePresence initial={false}>
         {messages.map((msg, i) => (
           <motion.div
             key={i}
             initial={reducedMotion ? false : { opacity: 0, x: msg.role === 'user' ? 20 : -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className={`flex flex-col max-w-[85%] ${msg.role === 'user' ? 'self-end items-end' : 'self-start items-start'}`}
+            className={`advis-turn advis-turn-${msg.role}`}
           >
-            <div className={`text-[10px] mb-1 font-mono tracking-widest ${msg.role === 'user' ? 'text-cyan-400/50' : 'text-cyan-400/50'}`}>
-              {msg.role === 'user' ? 'USER_DIRECTIVE' : 'A.D.V.I.S.'} // {new Date(msg.timestamp).toLocaleTimeString([], { hour12: false })}
+            <div className="advis-turn-label">
+              <span>{msg.role === 'user' ? 'You' : 'ADVIS'}</span>
+              <time dateTime={Number.isFinite(new Date(msg.timestamp).valueOf()) ? new Date(msg.timestamp).toISOString() : undefined}>
+                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </time>
             </div>
-            <div className={`p-3 rounded-lg backdrop-blur-md border ${
-              msg.role === 'user' 
-                ? 'bg-cyan-950/40 border-cyan-500/30 text-cyan-50 rounded-tr-none shadow-[0_0_15px_rgba(0,255,255,0.1)]' 
-                : 'bg-black/40 border-cyan-500/20 text-cyan-100 rounded-tl-none border-l-2 border-l-cyan-400 shadow-[0_0_15px_rgba(0,255,255,0.05)]'
-            }`}>
+            <div className="advis-turn-body">
               {msg.image && (
                 <img src={msg.image.content} alt="User Upload" className="max-w-full rounded-md mb-2 max-h-48 object-contain" />
               )}
-              <p className="break-words text-sm leading-relaxed whitespace-pre-wrap">
+              <p className="advis-turn-copy">
                 {msg.content}
               </p>
             </div>

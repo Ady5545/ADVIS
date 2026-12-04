@@ -4,25 +4,10 @@ import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 function Panel({ title, children }: { title: string, children: React.ReactNode }) {
   return (
-    <div className="relative bg-black/30 backdrop-blur-xl border border-cyan-500/30 rounded-xl p-5 pointer-events-auto shadow-[0_0_30px_rgba(0,255,255,0.08)] w-64 overflow-hidden group">
-      <div className="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      <div className="absolute top-0 right-0 w-2 h-2 border-t-2 border-r-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      <div className="absolute bottom-0 left-0 w-2 h-2 border-b-2 border-l-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      <div className="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      
-      <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent opacity-50" />
-      
-      <div className="flex items-center gap-2 mb-4">
-        <div className="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(34,211,238,1)]" />
-        <div className="text-[11px] text-cyan-300 font-mono tracking-[0.2em] uppercase font-semibold">{title}</div>
-      </div>
-      
-      <div className="relative z-10">
-        {children}
-      </div>
-      
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,255,0.03)_1px,transparent_1px)] bg-[size:10px_10px] pointer-events-none" />
-    </div>
+    <section className="advis-system-tile" aria-label={title}>
+      <h3>{title}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -30,12 +15,10 @@ import { HandTrackingData } from './useHandTracking';
 
 export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', handTracking?: HandTrackingData, coreStatus: CoreStatus }) {
   const [time, setTime] = useState(new Date());
-  const [batteryLevel, setBatteryLevel] = useState(100);
+  const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const [downlink, setDownlink] = useState(0);
   const [rtt, setRtt] = useState(0);
   const [memUsage, setMemUsage] = useState<number | null>(null);
-  const [cpuFake, setCpuFake] = useState(20);
-  const [quantumState, setQuantumState] = useState(0.999);
 
   const [browserInfo, setBrowserInfo] = useState('');
   const [micStatus, setMicStatus] = useState<'INACTIVE' | 'ALLOWED' | 'DENIED'>('INACTIVE');
@@ -82,9 +65,9 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
         battery.addEventListener('chargingchange', () => {
           setIsCharging(battery.charging);
         });
-      });
+      }).catch(() => setBatteryLevel(null));
     }
-    
+
     // check mic permissions
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: 'microphone' as PermissionName }).then((permissionStatus) => {
@@ -126,8 +109,8 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
 
   if (side === 'left') {
     return (
-      <div className="flex flex-col gap-6 z-10 shrink-0">
-        <Panel title="Core Processing">
+      <div className="advis-system-stack">
+        <Panel title="Core & microphone">
           <div className="flex flex-col gap-4">
             <div>
               <div className="flex justify-between text-[10px] text-cyan-200 font-mono mb-1.5 tracking-wider">
@@ -157,7 +140,7 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
           </div>
         </Panel>
 
-        <Panel title="Atmospherics">
+        <Panel title="Local weather">
           <WeatherWidget />
         </Panel>
       </div>
@@ -165,10 +148,10 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
   }
 
   return (
-    <div className="flex flex-col gap-6 z-10 shrink-0">
-      <Panel title="Chronos Sync">
+    <div className="advis-system-stack">
+      <Panel title="Local time">
         <div className="flex flex-col items-center py-2">
-          <div className="text-4xl text-white font-mono tracking-widest drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+          <div className="advis-clock">
             {time.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' })}
           </div>
           <div className="text-sm text-cyan-400 font-mono tracking-[0.3em] mt-1">
@@ -208,13 +191,9 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
         </div>
       </Panel>
       
-      <Panel title="Energy Matrix">
-        <div className="relative w-32 h-32 mx-auto my-2">
-          {/* Decorative outer ring */}
-          <div className="absolute inset-0 rounded-full border border-cyan-500/10 animate-[spin_10s_linear_infinite]" />
-          <div className="absolute inset-2 rounded-full border border-cyan-500/20 border-dashed animate-[spin_15s_linear_infinite_reverse]" />
-          
-          <svg className="w-full h-full transform -rotate-90">
+      <Panel title="Device power">
+        {batteryLevel === null ? <p className="text-xs text-slate-300">Battery reading unavailable.</p> : <div className="advis-battery">
+          <svg aria-hidden="true" viewBox="0 0 128 128" className="w-full h-full transform -rotate-90">
             <circle cx="64" cy="64" r="50" fill="none" stroke="rgba(0,255,255,0.05)" strokeWidth="6" />
             <circle 
               cx="64" 
@@ -243,7 +222,7 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
               {isCharging ? 'CHARGING' : 'CAPACITY'}
             </span>
           </div>
-        </div>
+        </div>}
       </Panel>
     </div>
   );

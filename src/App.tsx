@@ -18,6 +18,7 @@ import type { GuideId } from './assistant/jarvisGuideModel';
 import { CommandPalette } from './assistant/CommandPalette';
 import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderProposal } from './assistant/missionModel';
 import { Background } from './Background';
+import { CalendarDays, ChevronRight, Compass, ListChecks } from 'lucide-react';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { butlerGreeting, localButlerReply } from './assistant/butlerPersona.mjs';
 import { useVoicePlayback } from './assistant/useVoicePlayback';
@@ -197,6 +198,8 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   const [currentView, setCurrentView] = useState<string>('home');
   const [currentConversationId, setCurrentConversationId] = useState<string>('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const idleProjectionRef = useRef<HTMLDivElement>(null);
+  const [idleProjectionFrame, setIdleProjectionFrame] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   
   const [strictSecurity, setStrictSecurity] = useState<boolean>(false);
   const [cvEnabled, setCvEnabled] = useState<boolean>(false);
@@ -214,6 +217,25 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   
   // Spatial Object Engine State Management
   const [currentSpatialObject, setCurrentSpatialObject] = useState<string | string[] | null>(null);
+  const isSpatialWorkspace = !!(currentSpatialObject || activeLearningSession);
+  React.useLayoutEffect(() => {
+    if (!containerRef.current || !idleProjectionRef.current || isSpatialWorkspace || quiet) return;
+    const update = () => {
+      const shell = containerRef.current?.getBoundingClientRect();
+      const frame = idleProjectionRef.current?.getBoundingClientRect();
+      if (!shell || !frame) return;
+      const next = { left: frame.left - shell.left, top: frame.top - shell.top, width: frame.width, height: frame.height };
+      setIdleProjectionFrame(previous =>
+        previous && previous.left === next.left && previous.top === next.top &&
+        previous.width === next.width && previous.height === next.height ? previous : next);
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
+    observer?.observe(containerRef.current);
+    observer?.observe(idleProjectionRef.current);
+    window.addEventListener('resize', update);
+    update();
+    return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
+  }, [isSpatialWorkspace, quiet]);
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null);
   const [hoveredComponentId, setHoveredComponentId] = useState<string | null>(null);
   const [isExploded, setIsExploded] = useState<boolean>(false);
@@ -760,7 +782,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
       <GestureProvider handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession}>
-        <div ref={containerRef} data-advis-quiet={quiet} data-advis-reduced={reducedMotion} className="relative w-screen h-screen overflow-hidden bg-black text-white font-sans selection:bg-cyan-500/30">
+        <div ref={containerRef} data-advis-quiet={quiet} data-advis-reduced={reducedMotion} className="advis-shell relative w-full overflow-hidden text-white font-sans">
         {!reducedMotion && <div
           className="pointer-events-none absolute inset-0 z-0 opacity-30 transition-opacity duration-300"
           style={{
@@ -785,7 +807,9 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         <MediaPipeAdapter enabled={cvEnabled} />
 
         {/* Keep user-opened visualizations available in quiet mode. */}
-        {(!quiet || currentSpatialObject || activeLearningSession) && <div className="absolute inset-0 z-0 pointer-events-none">
+        {(!quiet || isSpatialWorkspace) && <div data-advis-projection={isSpatialWorkspace ? 'spatial' : 'idle'}
+        className={`advis-canvas absolute z-0 pointer-events-none ${isSpatialWorkspace ? 'inset-0' : ''}`}
+        style={isSpatialWorkspace ? undefined : idleProjectionFrame ?? { visibility: 'hidden' }}>
           <Canvas
             camera={{ position: [0, 0, 15], fov: 45 }}
             eventSource={containerRef as any}
@@ -797,9 +821,11 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
             <pointLight position={[0, 5, -5]} intensity={1.5} color="#0ea5e9" />
             <GestureFrameUpdater handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession} />
             <CameraRig isSpatial={!!currentSpatialObject || !!activeLearningSession} reducedMotion={reducedMotion} />
-            {!quiet && <HologramCore systemState={systemState} audioLevel={audioLevel} bass={0} treble={0}
-              reducedMotion={reducedMotion} hologramIntensity={hologramIntensity} themeColor="#0088ff"
-              isSpatial={!!currentSpatialObject || !!activeLearningSession} />}
+            {!quiet && <group scale={isSpatialWorkspace ? 1 : 1.32}>
+              <HologramCore systemState={systemState} audioLevel={audioLevel} bass={0} treble={0}
+                reducedMotion={reducedMotion} hologramIntensity={hologramIntensity} themeColor="#0088ff"
+                isSpatial={isSpatialWorkspace} />
+            </group>}
           
             <React.Suspense fallback={null}>
               {activeLearningSession && activeLearningSession.steps && activeLearningSession.steps[activeLearningSession.currentStepIndex] && (
@@ -850,31 +876,54 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       </div>}
 
       {/* UI Layer */}
-      <div className="absolute inset-0 z-10 flex flex-col pointer-events-none transition-opacity duration-1000 opacity-100">
-        <div className={`transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'opacity-0 pointer-events-none -translate-y-full' : 'opacity-100 translate-y-0'}`}>
+      <div className="advis-console absolute inset-0 z-10 pointer-events-none" inert={!!(currentSpatialObject || activeLearningSession)}>
+        <div className={`advis-mobile-rail ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>
           <MobileNav currentView={currentView} setView={setCurrentView} />
         </div>
-        <div className="flex-1 flex overflow-hidden p-2 md:p-6 gap-6 relative mt-16 lg:mt-0">
-          <div className={`hidden lg:block transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'opacity-0 pointer-events-none -translate-x-full' : 'opacity-100 translate-x-0'}`}>
+        <div className={`advis-workbench ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>
+          <aside className="advis-desktop-rail">
             <Sidebar currentView={currentView} setView={setCurrentView} />
-          </div>
-          
-          <div className="flex-1 flex justify-center lg:justify-between relative">
-            <div className={`hidden ${quiet || !workspaceLayout.layout.showSidePanels ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
-              <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
-            </div>
-            <div className={`w-full max-w-[450px] flex flex-col h-full pt-16 lg:pt-0 pb-[140px] md:pb-[120px] transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-16 opacity-0 scale-95 pointer-events-none' : 'transform translate-y-0 opacity-100 scale-100 pointer-events-auto'}`}>
-              {workspaceLayout.layout.showConversation ? <ChatPanel messages={messages} systemState={systemState} reducedMotion={reducedMotion} /> :
-                <button type="button" className="self-start rounded-md border border-cyan-400 px-3 py-2 text-cyan-100"
-                  onClick={() => workspaceLayout.setLayout({ ...workspaceLayout.layout, showConversation: true })}>Show conversation</button>}
-            </div>
-            <div className={`hidden ${quiet || !workspaceLayout.layout.showSidePanels ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
+            {!quiet && workspaceLayout.layout.showSidePanels && <div className="advis-telemetry"><SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} /></div>}
+          </aside>
+
+          <section aria-labelledby="advis-core-title" className="advis-stage">
+            <header className="advis-stage-caption">
+              <span className="advis-kicker">Personal workspace</span>
+              <h1 id="advis-core-title">ADVIS Core</h1>
+              <p>Your personal assistant and spatial workspace.</p>
+            </header>
+            {!quiet && <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true" />}
+            {!quiet && <div className="advis-aperture" aria-hidden="true"><i /><i /><i /><i /></div>}
+            <nav className="advis-stage-access" aria-label="Quick access">
+              <button type="button" onClick={() => openMission('reminders')}>
+                <CalendarDays size={16} aria-hidden="true" /><span>Reminders</span><ChevronRight size={13} aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => openMission('daily')}>
+                <ListChecks size={16} aria-hidden="true" /><span>Daily Briefing</span><ChevronRight size={13} aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => openMission('guide')}>
+                <Compass size={16} aria-hidden="true" /><span>Jarvis Guide</span><ChevronRight size={13} aria-hidden="true" />
+              </button>
+            </nav>
+          </section>
+
+          <section aria-labelledby="advis-conversation-title" className="advis-conversation">
+            <header className="advis-conversation-header">
+              <h2 id="advis-conversation-title">Conversation</h2>
+              <span aria-hidden="true">◇</span>
+            </header>
+            {workspaceLayout.layout.showConversation ? <ChatPanel messages={messages} systemState={systemState} reducedMotion={reducedMotion} /> :
+              <button type="button" className="advis-restore-conversation"
+                onClick={() => workspaceLayout.setLayout({ ...workspaceLayout.layout, showConversation: true })}>Show conversation</button>}
+          </section>
+
+          {!quiet && workspaceLayout.layout.showSidePanels &&
+            <aside className="advis-aux" aria-label="Local system readout">
               <SystemPanels side="right" handTracking={handTracking} coreStatus={coreStatus} />
-            </div>
-          </div>
+            </aside>}
         </div>
-        
-        <div inert={!!(currentSpatialObject || activeLearningSession)} className={`absolute bottom-0 left-0 right-0 transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-full opacity-0 pointer-events-none' : 'transform translate-y-0 opacity-100 pointer-events-auto'}`}>
+
+        <div className={`advis-composer-dock ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>
           <InputArea 
             onSend={handleSendMessage} 
             systemState={systemState}
@@ -914,7 +963,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       )}
       
       {currentSpatialObject && (
-        <div className="fixed top-8 left-8 z-40 pointer-events-auto flex flex-col gap-3 max-w-[340px] font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/80 p-3.5 rounded-lg border border-cyan-500/30 backdrop-blur-md shadow-2xl">
+        <div className="advis-spatial-panel advis-spatial-primary fixed top-8 left-8 z-40 pointer-events-auto flex flex-col gap-3 max-w-[340px] font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/80 p-3.5 rounded-lg border border-cyan-500/30 backdrop-blur-md shadow-2xl">
           <div className="flex flex-col border-l-2 border-cyan-400 pl-3 py-0.5">
             <div className="font-bold tracking-[0.2em] text-cyan-300 uppercase flex items-center justify-between text-[10px]">
               <div className="flex items-center gap-2">
@@ -1063,7 +1112,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
           "Offset": comp.explodedOffset.join(', ')
         };
         return (
-          <div className="fixed top-8 right-8 z-40 pointer-events-auto flex flex-col gap-3 w-80 font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/85 p-4 rounded-xl border border-cyan-400/40 backdrop-blur-md shadow-[0_0_30px_rgba(6,182,212,0.25)]">
+          <div className="advis-spatial-panel advis-spatial-detail fixed top-8 right-8 z-40 pointer-events-auto flex flex-col gap-3 w-80 font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/85 p-4 rounded-xl border border-cyan-400/40 backdrop-blur-md shadow-[0_0_30px_rgba(6,182,212,0.25)]">
             <div className="flex items-center justify-between border-b border-cyan-500/30 pb-2">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 bg-cyan-400 rounded-full animate-ping" />
@@ -1108,7 +1157,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       })()}
 
       <HolographicCursor handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession} />
-      <DeviceNetwork visible={currentView === 'devices'} />
+      <DeviceNetwork visible={currentView === 'devices'} onClose={() => setCurrentView('home')} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onCommand={id => {
         setPaletteOpen(false);
         if (id === 'devices' || id === 'settings') setCurrentView(id);

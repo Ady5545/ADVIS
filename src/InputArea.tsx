@@ -91,9 +91,9 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
   };
 
   return (
-    <div className="absolute bottom-2 md:bottom-8 left-1/2 -translate-x-1/2 w-full max-w-2xl px-2 md:px-4 pointer-events-auto flex flex-col gap-2 z-20">
+    <div className="advis-composer pointer-events-auto">
       {attachedFile && (
-        <div className="self-start flex items-center gap-2 bg-cyan-950/60 border border-cyan-500/50 rounded-lg px-3 py-1 text-xs font-mono text-cyan-300">
+        <div className="advis-attachment">
           <Paperclip size={12} />
           <span>{attachedFile.name}</span>
           <button type="button" aria-label="Remove attachment" onClick={() => setAttachedFile(null)} className="hover:text-red-400 ml-2">
@@ -101,15 +101,14 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
           </button>
         </div>
       )}
-      <div className="relative group">
-        <div className="absolute -inset-1 bg-gradient-to-r from-cyan-500/20 via-cyan-400/10 to-cyan-500/20 rounded-xl blur opacity-50 group-hover:opacity-75 transition duration-500"></div>
-        <div className="relative flex items-center gap-2 bg-black/60 backdrop-blur-xl border border-cyan-500/30 rounded-xl p-2 shadow-[0_0_30px_rgba(0,255,255,0.1)]">
+      <div className="advis-compose-frame">
+        <div className="advis-compose-field">
           
           <button 
             onClick={() => fileInputRef.current?.click()}
             type="button"
             aria-label="Attach a file"
-            className="p-3 text-cyan-400/50 hover:text-cyan-400 transition-colors"
+            className="advis-icon-button"
           >
             <Paperclip size={20} />
           </button>
@@ -135,7 +134,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             }}
             aria-label="Ask ADVIS"
             placeholder="Ask ADVIS…"
-            className="max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent border-none outline-none [field-sizing:content] text-cyan-50 placeholder-cyan-500/30 tracking-widest text-sm font-mono"
+            className="advis-draft [field-sizing:content]"
           />
           
           <div className="relative flex items-center justify-center">
@@ -145,17 +144,17 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             aria-label={voice.mode === 'manual' ? 'Stop microphone' : 'Start dictation'}
               disabled={busy}
               aria-pressed={voice.mode === 'manual'}
-              className={`relative z-10 p-3 rounded-lg transition-all duration-300 ${
+              className={`advis-icon-button ${
                 systemState === 'LISTENING' 
-                  ? 'bg-cyan-500/20 text-cyan-400 shadow-[0_0_15px_rgba(0,255,255,0.5)] animate-pulse' 
-                  : 'text-cyan-400/50 hover:text-cyan-400 hover:bg-cyan-500/10'
+                  ? 'advis-mic-active'
+                  : ''
               }`}
             >
               <Mic size={20} />
             </button>
           </div>
 
-          {speechPending && <button type="button" aria-label="Stop speech" aria-keyshortcuts="Escape" title="Stop speech (Escape)" onClick={onStopSpeech} className="rounded-lg p-3 text-cyan-100 hover:bg-cyan-500/20 focus-visible:outline">
+          {speechPending && <button type="button" aria-label="Stop speech" aria-keyshortcuts="Escape" title="Stop speech (Escape)" onClick={onStopSpeech} className="advis-icon-button">
             <Square size={18} />
           </button>}
           <button
@@ -163,7 +162,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             type="button"
             aria-label="Send command"
             disabled={(!input.trim() && !attachedFile) || busy}
-            className="p-3 bg-cyan-500/20 text-cyan-400 rounded-lg hover:bg-cyan-500/40 hover:shadow-[0_0_15px_rgba(0,255,255,0.5)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="advis-icon-button advis-send"
           >
             <Send size={20} />
           </button>
@@ -173,7 +172,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
       
       {voice.error && <p role="alert" className="px-2 text-xs text-amber-200">{voice.error}</p>}
       {speechError && <p role="status" className="px-2 text-xs text-amber-200">{speechError}</p>}
-      <div className="flex flex-wrap items-center gap-2 px-2 text-xs text-cyan-100">
+      <div className="advis-voice-tools">
         <button type="button" aria-pressed={voice.mode === 'wake'} disabled={busy && voice.mode !== 'wake'}
           title="Foreground only. Your browser may process audio online. ADVIS prepares a draft and never sends it automatically."
           className="rounded border border-cyan-400/40 px-2 py-1 hover:bg-cyan-500/20 focus-visible:outline disabled:opacity-60"
@@ -188,7 +187,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
         }</span>}
         <details>
           <summary className="cursor-pointer rounded px-2 py-1 focus-visible:outline">Voice settings</summary>
-          <div className="absolute bottom-full left-2 z-20 mb-2 grid max-h-[55dvh] w-[min(16rem,85vw)] gap-2 overflow-auto rounded-lg border border-cyan-400/50 bg-slate-950 p-3 shadow-lg">
+          <div className="advis-voice-options">
             <label>Reply language<select aria-label="Language" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.language}
                onChange={e => { voice.stop(); onStopSpeech(); setVoicePrefs({ ...voicePrefs, language: e.target.value as VoiceLanguage }); }}>
               <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mixed">English + हिन्दी</option>
@@ -230,8 +229,8 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
           Quiet layout: {quiet ? 'On' : 'Off'}
         </button>
       </div>
-            <div className="flex justify-between items-center mt-2 px-2">
-        <div className="flex min-w-0 flex-wrap gap-2 text-[10px] font-mono tracking-wider items-center sm:gap-4">
+            <div className="advis-command-footer">
+        <div className="advis-inline-status">
           <span role="status" className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
           <div role="status" className="flex items-center gap-2 border border-cyan-500/30 px-2 py-1 rounded bg-black/40">
              {speechPending && systemState !== 'SPEAKING' && <span className="text-cyan-100">STARTING SPEECH…</span>}
@@ -262,7 +261,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="advis-command-actions">
           <button type="button" onClick={onOpenMissionCenter} className="min-h-9 rounded-md border border-cyan-400/40 px-2.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-cyan-300">
             Command Center
           </button>

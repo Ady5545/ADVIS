@@ -36,7 +36,7 @@ function TemporaryScratchpad({ mode }: { mode: WorkspaceMode }) {
     };
   }, []);
 
-  return <main aria-labelledby={id + '-title'} className="h-dvh overflow-y-auto bg-slate-950 px-4 py-8 text-slate-100 sm:px-8 sm:py-12">
+  return <main aria-labelledby={id + '-title'} className="advis-scratchpad h-dvh overflow-y-auto px-4 py-8 sm:px-8 sm:py-12">
     <div className="mx-auto grid max-w-2xl gap-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">ADVIS · Temporary tools</p>
@@ -52,7 +52,7 @@ function TemporaryScratchpad({ mode }: { mode: WorkspaceMode }) {
           {' '}This page has no assistant replies, voice, or device tools. It doesn’t save or send your text.
         </p>
       </header>
-      <section aria-labelledby={id + '-scratchpad'} className="min-w-0 rounded-xl border border-cyan-900 bg-slate-900/70 p-4 sm:p-6">
+      <section aria-labelledby={id + '-scratchpad'} className="advis-sheet min-w-0 p-4 sm:p-6">
         <h2 id={id + '-scratchpad'} className="text-xl font-semibold">Scratchpad</h2>
         <form className="mt-4 grid gap-2" noValidate onSubmit={event => {
           event.preventDefault();

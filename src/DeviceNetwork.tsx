@@ -107,7 +107,7 @@ function deviceTimestamp(value?: number) {
   return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
+export function DeviceNetwork({ visible = false, onClose }: { visible?: boolean; onClose?: () => void }) {
   const [networkId, setNetworkId] = useState(() => localStorage.getItem(NETWORK_KEY) || "");
   const [deviceToken, setDeviceToken] = useState(() => localStorage.getItem(TOKEN_KEY) || "");
   const [ownerToken, setOwnerToken] = useState(() => localStorage.getItem(OWNER_TOKEN_KEY) || "");
@@ -959,17 +959,23 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
   ) : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 pointer-events-auto">
-      <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border border-cyan-400/30 bg-slate-950/95 p-5 shadow-[0_0_50px_rgba(0,180,255,0.16)] custom-scrollbar">
+    <div className="fixed inset-0 z-50 bg-[#050a0bde] flex items-center justify-center p-2.5 sm:p-5 pointer-events-auto">
+      <div className="advis-sheet w-full max-w-5xl max-h-[94dvh] overflow-y-auto p-3 sm:p-5 custom-scrollbar">
     <div className="flex flex-col gap-5 text-cyan-100">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-cyan-300 font-bold tracking-widest">ADVIS GLOBAL DEVICE NETWORK</h3>
-          <p className="text-[11px] text-cyan-500/60 mt-1">Private device directory · attended screen viewing</p>
+          <p className="advis-kicker">Device network</p>
+          <h3 className="advis-sheet-title">Devices</h3>
+          <p className="text-sm text-slate-300 mt-1">Private device directory · attended screen viewing</p>
         </div>
-        <span className={networkId && deviceToken ? "text-green-300 text-[10px] border border-green-400/30 bg-green-400/10 px-2 py-1 rounded" : "text-amber-300 text-[10px] border border-amber-400/30 bg-amber-400/10 px-2 py-1 rounded"}>
-          {networkId && deviceToken ? "NETWORK LINKED" : "NOT CONNECTED"}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={networkId && deviceToken ? "text-green-300 text-[10px] border border-green-400/30 bg-green-400/10 px-2 py-1 rounded" : "text-amber-300 text-[10px] border border-amber-400/30 bg-amber-400/10 px-2 py-1 rounded"}>
+            {networkId && deviceToken ? "NETWORK LINKED" : "NOT CONNECTED"}
+          </span>
+          {onClose && <button type="button" className="advis-icon-button" onClick={onClose} aria-label="Close devices">
+            <X size={20} aria-hidden="true" />
+          </button>}
+        </div>
       </div>
 
       <div className="bg-black/40 border border-cyan-500/20 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">

@@ -210,11 +210,12 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
         dispatchGuide({ type: 'stop' });
       }
     }} aria-labelledby="mission-title"
-      className="fixed m-auto max-h-[90dvh] w-[min(96vw,62rem)] max-w-none overflow-auto rounded-2xl border border-cyan-500/50 bg-slate-950 p-0 text-slate-100 shadow-2xl backdrop:bg-black/70">
-      <div className="border-b border-cyan-800 bg-slate-950/95 px-4 py-4 sm:px-6">
+      className="advis-sheet fixed m-auto max-h-[92dvh] w-[min(96vw,73rem)] max-w-none overflow-auto p-0">
+      <div className="advis-sheet-header px-4 py-4 sm:px-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="mission-title" className="m-0 text-2xl font-semibold tracking-tight text-cyan-100">Command Center</h2>
+            <small className="advis-kicker">Workspace tools</small>
+            <h2 id="mission-title">Command Center</h2>
             <p className="mt-1 text-sm text-slate-300">Your schedule, briefings, timers and enrolled devices.</p>
           </div>
           <button type="button" aria-label="Close Command Center" onClick={onClose} className={control}><X size={18} /></button>
@@ -223,7 +224,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
       <JarvisGuidePanel state={guidance} dispatch={dispatchGuide} onShowTarget={showGuideTarget}
         reading={speaking === 'guide'} onReadStep={speechAvailable ? text => speak('guide', text) : undefined} />
       <JarvisTargetPointer rootRef={dialog} target={open ? currentGuideTarget : null} />
-      <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2">
+      <div className="advis-mission-grid grid gap-3 p-3 sm:gap-4 sm:p-5 md:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]">
         <section id="mission-jump-reminders" tabIndex={-1} aria-labelledby="mission-reminders" className="min-w-0 rounded-xl border border-slate-700 p-4">
           <h3 id="mission-reminders" className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={17} className="text-cyan-300" /> Reminders</h3>
           <p className="mb-3 text-sm text-slate-300">Saved in this browser. Overdue reminders appear when you reopen ADVIS; no background notifications yet.</p>

@@ -66,9 +66,9 @@ export function CommandPalette({ open, onClose, onCommand }: {
     event.stopPropagation();
     close();
   }} aria-labelledby="command-palette-title"
-    className="fixed m-auto max-h-[90dvh] w-[min(94vw,30rem)] max-w-none overflow-y-auto rounded-2xl border border-cyan-500/50 bg-slate-950 p-4 text-slate-100 shadow-2xl backdrop:bg-black/70 sm:p-5">
+    className="advis-sheet fixed m-auto max-h-[90dvh] w-[min(94vw,34rem)] max-w-none overflow-y-auto p-4 sm:p-5">
     <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <h2 id="command-palette-title" className="text-xl font-semibold tracking-tight text-cyan-100">Command palette</h2>
+      <div><small className="advis-kicker">Quick navigation</small><h2 id="command-palette-title" className="advis-sheet-title">Command palette</h2></div>
       <button type="button" className={button} onClick={close} aria-label="Close command palette">
         <X size={17} aria-hidden="true" />
       </button>

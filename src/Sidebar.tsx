@@ -1,43 +1,33 @@
-import React from 'react';
 import { Home, BrainCircuit, History, FolderOpen, MonitorSmartphone, Settings2, Activity } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 export const menuItems = [
-  { id: 'home', icon: Home, label: 'HOME' },
-  { id: 'memory', icon: BrainCircuit, label: 'MEMORY CORE' },
-  { id: 'history', icon: History, label: 'HISTORY' },
-  { id: 'projects', icon: FolderOpen, label: 'PROJECTS' },
-  { id: 'devices', icon: MonitorSmartphone, label: 'DEVICES' },
-  { id: 'status', icon: Activity, label: 'SYSTEM STATUS' },
-  { id: 'settings', icon: Settings2, label: 'SETTINGS' },
+  { id: 'home', icon: Home, label: 'Home' },
+  { id: 'memory', icon: BrainCircuit, label: 'Memory core' },
+  { id: 'history', icon: History, label: 'History' },
+  { id: 'projects', icon: FolderOpen, label: 'Projects' },
+  { id: 'devices', icon: MonitorSmartphone, label: 'Devices' },
+  { id: 'status', icon: Activity, label: 'System status' },
+  { id: 'settings', icon: Settings2, label: 'Settings' },
 ];
 
-export function Sidebar({ currentView, setView }: { currentView: string, setView: (id: string) => void }) {
-  return (
-    <div className="w-64 flex flex-col gap-8 pointer-events-auto shrink-0 z-10">
-      <div className="text-2xl font-bold tracking-[0.3em] text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)] font-mono">
-        A.D.V.I.S.
-      </div>
+export function AdvisWordmark() {
+  return <div className="advis-brand">
+    <span className="advis-brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none">
+      <path d="M12 3.5 21 12l-9 8.5L3 12 12 3.5Z" stroke="currentColor" strokeWidth="1.4" />
+      <path d="m8 14 4-7 4 7M8.8 12.5h6.4" stroke="currentColor" strokeWidth="1.35" strokeLinecap="square" />
+    </svg></span>
+    <span><strong>ADVIS</strong><small>Personal console</small></span>
+  </div>;
+}
 
-      <div className="flex flex-col gap-2">
-        {menuItems.map((item, i) => {
-          const isActive = currentView === item.id;
-          return (
-            <motion.button
-              key={i}
-              onClick={() => setView(item.id)}
-              whileHover={{ x: 5, backgroundColor: 'rgba(6, 182, 212, 0.1)' }}
-              className={`flex items-center gap-4 px-4 py-3 rounded-lg transition-colors group relative overflow-hidden ${
-                isActive ? 'text-cyan-400 bg-cyan-500/10' : 'text-cyan-500/70 hover:text-cyan-400'
-              }`}
-            >
-              <div className={`absolute left-0 top-0 bottom-0 w-1 bg-cyan-400 transition-transform origin-left ${isActive ? 'scale-y-100' : 'scale-y-0 group-hover:scale-y-100'}`} />
-              <item.icon size={18} />
-              <span className="text-xs font-mono tracking-widest">{item.label}</span>
-            </motion.button>
-          );
-        })}
-      </div>
+export function Sidebar({ currentView, setView }: { currentView: string, setView: (id: string) => void }) {
+  return <nav className="advis-sidebar" aria-label="Main navigation">
+    <AdvisWordmark />
+    <div className="advis-navigation">
+      {menuItems.map(item => <button type="button" key={item.id} onClick={() => setView(item.id)}
+        aria-current={currentView === item.id ? 'page' : undefined} className="advis-nav-item">
+        <item.icon size={17} aria-hidden="true" /><span>{item.label}</span>
+      </button>)}
     </div>
-  );
+  </nav>;
 }
