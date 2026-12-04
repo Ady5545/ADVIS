@@ -14,6 +14,8 @@ import { MissionCenter } from './assistant/MissionCenter';
 import { routeMissionIntent } from './assistant/missionModel';
 import { Background } from './Background';
 import { useSpeechRecognition } from './useSpeechRecognition';
+import { useVoicePlayback } from './assistant/useVoicePlayback';
+import { readVoicePreferences } from './assistant/voiceModel';
 import { playStateTransitionSound } from './audioEffects';
 import { ViewModal } from './ViewModal';
 import { DeviceNetwork } from './DeviceNetwork';
@@ -100,12 +102,23 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 export default function App() {
   const coreStatus = useCoreStatus();
   const [missionOpen, setMissionOpen] = useState(false);
-  const [systemState, setSystemState] = useState<SystemState>('ONLINE');
+  const [turnState, setSystemState] = useState<SystemState>('ONLINE');
+  const [draft, setDraft] = useState('');
+  const [voicePrefs, setVoicePrefs] = useState(readVoicePreferences);
+  const playback = useVoicePlayback();
+  const inFlight = useRef(false);
+  const voice = useSpeechRecognition((turnState === 'ONLINE' || turnState === 'OFFLINE') && !playback.pending, voicePrefs.language,
+    (text) => setDraft(prev => prev.trimEnd() ? prev.trimEnd() + ' ' + text : text));
+  const systemState: SystemState = playback.speaking ? 'SPEAKING'
+    : voice.active && (voice.mode === 'manual' || voice.awake) ? 'LISTENING' : turnState;
+
+  useEffect(() => {
+    try { localStorage.setItem('advis.voice.v1', JSON.stringify(voicePrefs)); } catch { /* session-only */ }
+  }, [voicePrefs]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [audioLevel, setAudioLevel] = useState(0);
   const [bass, setBass] = useState(0);
   const [treble, setTreble] = useState(0);
-  const [wakeWordEnergy, setWakeWordEnergy] = useState(0);
   const [hologramIntensity, setHologramIntensity] = useState(1);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [themeColor, setThemeColor] = useState('#22d3ee');
@@ -116,17 +129,10 @@ export default function App() {
   }, [themeColor]);
 
   useEffect(() => {
-    if (soundEnabled) {
-      playStateTransitionSound(systemState);
-    }
+    if (soundEnabled) playStateTransitionSound(systemState);
+    else playback.stop();
   }, [systemState, soundEnabled]);
 
-  useEffect(() => {
-    if (wakeWordEnergy > 0) {
-      const t = setTimeout(() => setWakeWordEnergy(prev => Math.max(0, prev - 5)), 50);
-      return () => clearTimeout(t);
-    }
-  }, [wakeWordEnergy]);
   const [currentView, setCurrentView] = useState<string>('home');
   const [currentConversationId, setCurrentConversationId] = useState<string>('');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -158,6 +164,11 @@ export default function App() {
   const [componentTransforms, setComponentTransforms] = useState<Record<string, { position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] }>>({});
   const [explodedFactor, setExplodedFactor] = useState<number>(0);
   const [xrayEnabled, setXrayEnabled] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (currentView !== 'home' || missionOpen || currentSpatialObject || activeLearningSession) voice.stop();
+  }, [currentView, missionOpen, currentSpatialObject, activeLearningSession]);
+
   const [blueprintEnabled, setBlueprintEnabled] = useState<boolean>(false);
   const [highlightedComponentId, setHighlightedComponentId] = useState<string | null>(null);
   const [measurementMode, setMeasurementMode] = useState<boolean>(false);
@@ -212,31 +223,20 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: "clear chat", mode: "normal", deviceId: localStorage.getItem('advis_device_id'), conversationId: currentConversationId })
       });
-      if (soundEnabled && window.speechSynthesis) {
-        const u = new SpeechSynthesisUtterance("Clean slate protocol engaged, sir. All records expunged.");
-        u.rate = speechRate;
-        u.pitch = 0.9;
-        window.speechSynthesis.speak(u);
-      }
+      if (soundEnabled) playback.play("Clean slate protocol engaged, sir. All records expunged.", voicePrefs, speechRate);
     } catch (e: any) {
       console.warn("clean slate warn:", e.message);
     }
   };
 
-  const sessionActiveRef = useRef(false);
-  const sessionTimerRef = useRef<any>(null);
   const lastProcessedGestureRef = useRef<string>('NONE');
 
   useEffect(() => {
     const currentGesture = handTracking.gesture;
     if (currentGesture !== lastProcessedGestureRef.current) {
-      if (currentGesture === 'OPEN PALM' && systemState !== 'ONLINE' && systemState !== 'BOOTING') {
-        setSystemState('ONLINE');
-        sessionActiveRef.current = false;
-        if (sessionTimerRef.current) {
-          clearTimeout(sessionTimerRef.current);
-          sessionTimerRef.current = null;
-        }
+      if (currentGesture === 'OPEN PALM') {
+        playback.stop();
+        voice.stop();
       } else if (currentGesture === 'CLAP') {
         // Primary reset gesture: CLAP - resets the spatial environment intentionally
         setSelectedComponentId(null);
@@ -245,44 +245,27 @@ export default function App() {
         setIsPresentationMode(false);
         setPresentationStep(0);
         
-        if (soundEnabled && window.speechSynthesis) {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance("Spatial environment reset initiated.");
-          u.rate = speechRate;
-          u.pitch = 1.0;
-          window.speechSynthesis.speak(u);
-        }
+        if (soundEnabled && !inFlight.current) playback.play("Spatial environment reset initiated.", voicePrefs, speechRate);
       }
       lastProcessedGestureRef.current = currentGesture;
     }
   }, [handTracking.gesture, systemState, soundEnabled, speechRate]);
 
   useEffect(() => {
-    // Prime speech synthesis voices in Chrome
-    if (window.speechSynthesis) {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = () => {
-        window.speechSynthesis.getVoices();
-      };
-      
-      // Unlock speech synthesis on first user interaction (fixes Chrome blocking async speech)
-      const unlockSpeech = () => {
-        const u = new SpeechSynthesisUtterance('');
-        u.volume = 0;
-        window.speechSynthesis.speak(u);
-        window.removeEventListener('click', unlockSpeech);
-        window.removeEventListener('touchstart', unlockSpeech);
-        window.removeEventListener('keydown', unlockSpeech);
-      };
-      window.addEventListener('click', unlockSpeech);
-      window.addEventListener('touchstart', unlockSpeech);
-      window.addEventListener('keydown', unlockSpeech);
-    }
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    const unlock = () => {
+      cleanup();
+      try {
+        const silent = new SpeechSynthesisUtterance('');
+        silent.volume = 0;
+        window.speechSynthesis.speak(silent);
+      } catch { /* text remains available */ }
+    };
+    const events = ['click', 'touchstart', 'keydown'];
+    const cleanup = () => events.forEach(event => window.removeEventListener(event, unlock, true));
+    events.forEach(event => window.addEventListener(event, unlock, true));
+    return cleanup;
   }, []);
-
-
-
-
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -358,99 +341,6 @@ export default function App() {
   }, [systemState]);
 
   useEffect(() => {
-    let audioContext: AudioContext;
-    let analyser: AnalyserNode;
-    let dataArray: any;
-    let source: MediaStreamAudioSourceNode;
-    let reqFrame: number;
-
-    if (systemState === 'LISTENING') {
-      if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
-        navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
-          audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-          analyser = audioContext.createAnalyser();
-          analyser.fftSize = 256;
-          source = audioContext.createMediaStreamSource(stream);
-          source.connect(analyser);
-          dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-          const updateAudio = () => {
-            if (analyser && dataArray) {
-              analyser.getByteFrequencyData(dataArray);
-              const sum = dataArray.reduce((a: number, b: number) => a + b, 0);
-              const avg = sum / dataArray.length;
-              setAudioLevel(avg / 128); // Normalize slightly
-
-              // Calculate bass specifically (low frequency bins e.g. 0 to 8)
-              let bassSum = 0;
-              const bassCount = Math.min(8, dataArray.length);
-              for (let i = 0; i < bassCount; i++) {
-                bassSum += dataArray[i] || 0;
-              }
-              setBass((bassSum / (bassCount || 1)) / 128);
-
-              // Calculate treble specifically (high frequency bins e.g. 20 to 60)
-              let trebleSum = 0;
-              const trebleStart = Math.min(20, dataArray.length);
-              const trebleEnd = Math.min(60, dataArray.length);
-              const trebleCount = trebleEnd - trebleStart;
-              for (let i = trebleStart; i < trebleEnd; i++) {
-                trebleSum += dataArray[i] || 0;
-              }
-              setTreble((trebleSum / (trebleCount || 1)) / 128);
-
-              reqFrame = requestAnimationFrame(updateAudio);
-            }
-          };
-          updateAudio();
-        }).catch(err => {
-          console.warn("Mic access not available, falling back to simulated analysis:", err.message || err);
-          // If mic is denied or not found, fall back to simulated visualization for safety
-          let simFrame: number = 0;
-          let simTime = 0;
-          const updateSimulated = () => {
-            simTime += 0.12;
-            const level = Math.random() * 0.4 + 0.1;
-            setAudioLevel(level);
-            setBass((Math.sin(simTime * 0.7) * 0.4 + 0.6) * level);
-            setTreble((Math.sin(simTime * 3.8) * 0.3 + 0.5 + Math.random() * 0.2) * level);
-            simFrame = requestAnimationFrame(updateSimulated);
-          };
-          updateSimulated();
-          reqFrame = simFrame;
-        });
-      } else {
-        console.warn("navigator.mediaDevices.getUserMedia is not supported on this browser or context.");
-        // Fallback to simulated visualizer level for safety
-        let simFrame: number = 0;
-        let simTime = 0;
-        const updateSimulated = () => {
-          simTime += 0.12;
-          const level = Math.random() * 0.4 + 0.1;
-          setAudioLevel(level);
-          setBass((Math.sin(simTime * 0.7) * 0.4 + 0.6) * level);
-          setTreble((Math.sin(simTime * 3.8) * 0.3 + 0.5 + Math.random() * 0.2) * level);
-          simFrame = requestAnimationFrame(updateSimulated);
-        };
-        updateSimulated();
-        reqFrame = simFrame;
-      }
-    }
-
-    return () => {
-      if (reqFrame) cancelAnimationFrame(reqFrame);
-      if (audioContext && audioContext.state !== 'closed') {
-        try {
-          audioContext.close();
-        } catch (e) {}
-      }
-      setAudioLevel(0);
-      setBass(0);
-      setTreble(0);
-    };
-  }, [systemState]);
-
-  useEffect(() => {
     // Generate or retrieve device ID
     let id = localStorage.getItem('advis_device_id') || localStorage.getItem('jarvis_device_id');
     if (!id) {
@@ -471,7 +361,7 @@ export default function App() {
 
     // Fast cinematic initial boot sequence (~1000ms)
     const bootTimer = setTimeout(() => {
-      setSystemState('ONLINE');
+      setSystemState(prev => prev === 'BOOTING' ? 'ONLINE' : prev);
     }, 1000);
 
     // Deterministic safety fallback: guarantee exit from BOOTING state within 1200ms
@@ -515,8 +405,9 @@ export default function App() {
   };
 
   const handleSendMessage = async (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null): Promise<string> => {
-    if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
-    if ((!text.trim() && !file) || systemState === 'THINKING' || systemState === 'SEARCHING' || systemState === 'ANALYZING') return "";
+    if ((!text.trim() && !file) || inFlight.current) return "";
+    playback.stop();
+    voice.stop();
     
     const missionIntent = file ? null : routeMissionIntent(text);
     if (missionIntent) {
@@ -538,11 +429,7 @@ export default function App() {
       return "Engineering Mode activated. Spatial telemetry and diagnostics HUD online.";
     }
     
-    try {
-      if (window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
-    } catch(e) {}
+    inFlight.current = true;
     
     let displayMessage = text;
     if (file && !file.isImage) {
@@ -565,38 +452,38 @@ export default function App() {
       setSystemState('THINKING');
     }
     
-    const deviceId = localStorage.getItem('advis_device_id') || 'default';
-
-    const activeWorkspace = activeLearningSession 
-      ? 'CHEMISTRY' 
-      : (currentSpatialObject 
-        ? (isEngineeringMode ? 'ENGINEERING' : 'SPATIAL') 
-        : 'HUD');
-
-    const butlerContext = {
-      activeProjectId,
-      activeWorkspace,
-      activeSpatialObject: currentSpatialObject,
-      activeScientificVisualization: activeLearningSession?.context?.entity || activeLearningSession?.context?.topic || null,
-      selectedComponentId,
-      hoveredComponentId,
-      spatialMode,
-      showLabels,
-      isEngineeringMode,
-      systemState,
-      recentActions,
-      recentConversation: messages.slice(-5).map(m => ({ role: m.role, content: m.content }))
-    };
-
     try {
-      const startTime = Date.now();
+      const deviceId = localStorage.getItem('advis_device_id') || 'default';
+
+      const activeWorkspace = activeLearningSession
+        ? 'CHEMISTRY'
+        : (currentSpatialObject
+          ? (isEngineeringMode ? 'ENGINEERING' : 'SPATIAL')
+          : 'HUD');
+
+      const butlerContext = {
+        activeProjectId,
+        activeWorkspace,
+        activeSpatialObject: currentSpatialObject,
+        activeScientificVisualization: activeLearningSession?.context?.entity || activeLearningSession?.context?.topic || null,
+        selectedComponentId,
+        hoveredComponentId,
+        spatialMode,
+        showLabels,
+        isEngineeringMode,
+        systemState,
+        recentActions,
+        recentConversation: messages.slice(-5).map(m => ({ role: m.role, content: m.content }))
+      };
+
       const res = await fetch('/api/advis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           message: displayMessage, 
           image: newMessage.image, 
-          mode: 'normal', 
+          mode: 'normal',
+          replyPreferences: { length: voicePrefs.length, language: voicePrefs.language },
           deviceId,
           conversationId: currentConversationId,
           currentSpatialObject,
@@ -606,14 +493,8 @@ export default function App() {
           butlerContext
         })
       });
+      if (!res.ok) throw new Error('ADVIS Core did not respond');
       const data = await res.json();
-      
-      const elapsed = Date.now() - startTime;
-      const minThinkingTime = 1500;
-      
-      if (elapsed < minThinkingTime) {
-        await new Promise(resolve => setTimeout(resolve, minThinkingTime - elapsed));
-      }
 
       if (data.activeProjectId) {
         setActiveProjectId(data.activeProjectId);
@@ -641,12 +522,9 @@ export default function App() {
             const modelInfo = SPATIAL_LIBRARY[oid as keyof typeof SPATIAL_LIBRARY];
             if (modelInfo && modelInfo.modelStatus === 'UNAVAILABLE') {
               setSystemState('ONLINE');
-              setMessages(prev => [...prev, {
-                role: 'assistant',
-                content: `Model ${modelInfo.name} currently unavailable. The high-fidelity asset is not present in the local repository.`,
-                timestamp: Date.now()
-              }]);
-              return;
+              const reason = `Model ${modelInfo.name} currently unavailable. The high-fidelity asset is not present in the local repository.`;
+              setMessages(prev => [...prev, { role: 'assistant', content: reason, timestamp: Date.now() }]);
+              return reason;
             }
           }
         }
@@ -748,151 +626,21 @@ export default function App() {
         }
       }
       
-      setSystemState('SPEAKING');
-      
-      const isHiddenReply = data.reply === '[LOADING_HOLOGRAM]';
-      if (!isHiddenReply) {
-        setMessages(prev => [...prev, { role: 'assistant', content: data.reply, timestamp: Date.now() }]);
+      const reply = typeof data.reply === 'string' ? data.reply : '';
+      const isHiddenReply = reply === '[LOADING_HOLOGRAM]';
+      if (reply && !isHiddenReply) {
+        setMessages(prev => [...prev, { role: 'assistant', content: reply, timestamp: Date.now() }]);
+        if (soundEnabled && data.status !== 'offline') playback.play(reply, voicePrefs, speechRate);
       }
-      
-      // Simulate speaking duration based on text length
-      const words = data.reply.split(' ').length;
-      const durationMs = Math.max(2000, words * 300);
-      
-      if (window.speechSynthesis && soundEnabled) {
-        // Clear queue
-        window.speechSynthesis.cancel();
-        
-        let utteranceText = data.reply || "";
-        // Remove markdown, emojis, and weird chars for speech which can crash Chrome TTS
-        utteranceText = utteranceText.replace(/[*_~`#]/g, "");
-        utteranceText = utteranceText.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
-
-        if (!utteranceText.trim() || isHiddenReply) {
-           setTimeout(() => setSystemState('ONLINE'), isHiddenReply ? 500 : durationMs);
-           return String(data.reply || "");
-        }
-
-        const utterance = new SpeechSynthesisUtterance(utteranceText);
-        utterance.rate = speechRate;
-        utterance.pitch = 0.95;
-        
-        const voices = window.speechSynthesis.getVoices();
-        const selectVoice = () => {
-          let bestVoice = voices.find(v => v.name.includes("Daniel"));
-          if (!bestVoice) bestVoice = voices.find(v => v.name.includes("UK English Male"));
-          if (!bestVoice) bestVoice = voices.find(v => (v.name.includes("Natural") && v.lang.startsWith("en")));
-          if (!bestVoice) bestVoice = voices.find(v => v.name.includes("Google US English") || v.name.includes("Google UK English Male"));
-          if (!bestVoice) {
-            bestVoice = voices.find(v => v.lang.startsWith("en") && !v.lang.toLowerCase().includes("in") && !v.name.toLowerCase().includes("india"));
-          }
-          if (!bestVoice) bestVoice = voices.find(v => v.lang.startsWith("en"));
-          return bestVoice;
-        };
-        const chosenVoice = selectVoice();
-        if (chosenVoice) {
-          utterance.voice = chosenVoice;
-          utterance.lang = chosenVoice.lang;
-        } else {
-          utterance.lang = 'en-US';
-        }
-        
-        // Prevent garbage collection bug in Chrome
-        (window as any).__utterances = (window as any).__utterances || [];
-        (window as any).__utterances.push(utterance);
-        
-        let hasEnded = false;
-        
-        // Watchdog for Chrome stuck speech bug
-        let watchdog = setTimeout(() => {
-           if (!hasEnded) {
-              console.warn("Speech synthesis watchdog fired. Cancelling.");
-              hasEnded = true;
-              window.speechSynthesis.cancel();
-              setSystemState('ONLINE');
-           }
-        }, 3000);
-
-        utterance.onstart = () => {
-          clearTimeout(watchdog);
-          window.dispatchEvent(new CustomEvent('advis-speech-start'));
-        };
-
-        utterance.onboundary = (e) => {
-          if (e.name === 'word') {
-            window.dispatchEvent(new CustomEvent('advis-speech-boundary', { 
-              detail: { charIndex: e.charIndex, length: e.charLength, textLength: utteranceText.length } 
-            }));
-          }
-        };
-
-        utterance.onend = () => {
-          window.dispatchEvent(new CustomEvent('advis-speech-end'));
-          if (hasEnded) return;
-          hasEnded = true;
-          setSystemState('ONLINE');
-          sessionActiveRef.current = true;
-          sessionTimerRef.current = setTimeout(() => { sessionActiveRef.current = false; }, 5000);
-          (window as any).__utterances = (window as any).__utterances.filter((u: any) => u !== utterance);
-        };
-        
-        utterance.onerror = (e) => {
-          if (hasEnded) return;
-          hasEnded = true;
-          console.warn('Speech synthesis error', e);
-          setSystemState('ONLINE');
-          (window as any).__utterances = (window as any).__utterances.filter((u: any) => u !== utterance);
-        };
-        
-        // Ensure synthesis isn't paused (Chrome bug)
-        if (window.speechSynthesis.paused) {
-           window.speechSynthesis.resume();
-        }
-        
-        // Chrome sometimes needs a small delay after cancel
-        setTimeout(() => {
-           try {
-             window.speechSynthesis.speak(utterance);
-             // Kickstart Chrome speech if it's acting up
-             if (window.speechSynthesis.paused) {
-               window.speechSynthesis.resume();
-             }
-           } catch (e) {
-             console.warn("Speech synthesis immediate error:", e);
-             if (!hasEnded) {
-                hasEnded = true;
-                setSystemState('ONLINE');
-                sessionActiveRef.current = true;
-                sessionTimerRef.current = setTimeout(() => { sessionActiveRef.current = false; }, 5000);
-             }
-           }
-           
-           // Fallback timeout in case speech gets stuck
-           setTimeout(() => {
-              if (!hasEnded) {
-                 try { window.speechSynthesis.cancel(); } catch(e) {}
-                 if (!hasEnded) {
-                    hasEnded = true;
-                    setSystemState('ONLINE');
-                    sessionActiveRef.current = true;
-                    sessionTimerRef.current = setTimeout(() => { sessionActiveRef.current = false; }, 5000);
-                    (window as any).__utterances = (window as any).__utterances.filter((u: any) => u !== utterance);
-                 }
-              }
-           }, durationMs + 2000);
-        }, 50);
-      } else {
-        setTimeout(() => { setSystemState('ONLINE'); sessionActiveRef.current = true; sessionTimerRef.current = setTimeout(() => { sessionActiveRef.current = false; }, 5000); }, durationMs);
-      }
-      return String(data.reply || "ADVIS completed the remote request.");
+      setSystemState(data.status === 'offline' ? 'OFFLINE' : data.status === 'error' ? 'ERROR' : 'ONLINE');
+      return reply || "ADVIS completed the remote request.";
     } catch (e) {
       console.warn('handleSendMessage error:', e);
-      
-      setMessages([{ role: 'assistant', content: 'Welcome online, Sir. (Offline Mode Active)', timestamp: Date.now() }]);
-      setSystemState('ONLINE');
-
-      setTimeout(() => { setSystemState('ONLINE'); sessionActiveRef.current = false; }, 3000);
-      return "ADVIS could not process that remote request.";
+      setMessages(prev => [...prev, { role: 'assistant', content: 'Core unavailable. You can still open Command Center or try your message again.', timestamp: Date.now() }]);
+      setSystemState('OFFLINE');
+      return "ADVIS could not process that request.";
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -947,12 +695,7 @@ export default function App() {
         }
       } else if (action.action === "SPEAK") {
         const text = String(action.text || "").slice(0, 500);
-        if (text && window.speechSynthesis) {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.rate = speechRate;
-          window.speechSynthesis.speak(utterance);
-        }
+        if (text && soundEnabled && !inFlight.current) playback.play(text, voicePrefs, speechRate);
       }
     };
 
@@ -964,7 +707,7 @@ export default function App() {
     };
   }, [handleSendMessage, speechRate]);
 
-  useSpeechRecognition(systemState, setSystemState, handleSendMessage, sessionActiveRef, setWakeWordEnergy);
+
 
   return (
     <AppErrorBoundary>
@@ -1084,15 +827,25 @@ export default function App() {
             systemState={systemState}
             coreStatus={coreStatus}
             onOpenMissionCenter={() => setMissionOpen(true)}
-            setSystemState={setSystemState}
+            draft={draft}
+            setDraft={setDraft}
+            voice={voice}
+            voicePrefs={voicePrefs}
+            setVoicePrefs={setVoicePrefs}
+            onStopSpeech={playback.stop}
+            speechPending={playback.pending}
             setView={setCurrentView}
-            currentView={currentView}
             audioLevel={audioLevel}
-            wakeWordEnergy={wakeWordEnergy}
             handTracking={handTracking}
           />
         </div>
       </div>
+
+      {playback.pending && (currentSpatialObject || activeLearningSession) && (
+        <button type="button" onClick={playback.stop} className="fixed bottom-4 right-4 z-[80] rounded-lg border border-cyan-400 bg-black px-4 py-2 text-cyan-100">
+          Stop speech
+        </button>
+      )}
 
       {/* Hand Loss State Notification */}
       {cvEnabled && handTracking.state === 'LOST' && (

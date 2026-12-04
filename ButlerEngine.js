@@ -137,6 +137,7 @@ async function processButlerTurn(params) {
   const {
     message,
     mode,
+    replyPreferences,
     deviceId = 'default',
     image,
     butlerContext,
@@ -428,7 +429,19 @@ ${contextSummary}
       }
     }
 
-    const systemInstruction = butlerPersonaPrompt + spatialInstruction;
+
+    const lengthInstruction = replyPreferences?.length === 'short'
+      ? 'Prefer one or two concise sentences when enough to answer.'
+      : replyPreferences?.length === 'detailed'
+        ? 'Give a detailed, structured answer where helpful.'
+        : '';
+    const languageInstruction = replyPreferences?.language === 'hi-IN'
+      ? 'Use Hindi in Devanagari, keeping names and technical terms as needed.'
+      : replyPreferences?.language === 'mixed'
+        ? 'Use natural Hindi in Devanagari mixed with English as appropriate.'
+        : replyPreferences?.language === 'en-IN' ? 'Use English.' : '';
+    const styleInstruction = [lengthInstruction, languageInstruction].filter(Boolean).join(' ');
+    const systemInstruction = butlerPersonaPrompt + (styleInstruction ? '\n\nAnswer preferences: ' + styleInstruction : '') + spatialInstruction;
     const tools = (assignedAgent === "SEARCH_AGENT") ? [{ googleSearch: {} }] : undefined;
 
     let aiModel = "gemini-3.1-flash-lite";

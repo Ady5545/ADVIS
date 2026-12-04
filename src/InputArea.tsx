@@ -1,24 +1,29 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Send, Paperclip, Settings, X } from 'lucide-react';
+import { Mic, Send, Paperclip, Settings, Square, X } from 'lucide-react';
 import { SystemState } from './App';
 import { AudioSpectrumBar } from './AudioSpectrumBar';
 import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 import { HandTrackingData } from './useHandTracking';
+import type { useSpeechRecognition } from './useSpeechRecognition';
+import type { AnswerLength, VoiceLanguage, VoicePreferences } from './assistant/voiceModel';
 
-export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, setSystemState, setView, currentView, audioLevel = 0, wakeWordEnergy = 0, handTracking }: {
+export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, setView, audioLevel = 0, handTracking }: {
   onSend: (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null) => void, 
   systemState: SystemState,
   coreStatus: CoreStatus,
   onOpenMissionCenter: () => void,
-  setSystemState: (state: SystemState) => void,
+  draft: string,
+  setDraft: (text: string) => void,
+  voice: ReturnType<typeof useSpeechRecognition>,
+  voicePrefs: VoicePreferences,
+  setVoicePrefs: (prefs: VoicePreferences) => void,
+  onStopSpeech: () => void,
+  speechPending: boolean,
   setView: (v: string) => void,
-  currentView?: string,
   audioLevel?: number,
-  wakeWordEnergy?: number,
   handTracking?: HandTrackingData
 }) {
-  const [input, setInput] = useState('');
   const [attachedFile, setAttachedFile] = useState<{name: string, content: string, isImage?: boolean, mimeType?: string} | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLInputElement>(null);
@@ -36,26 +41,18 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
   }, []);
 
   const handleSend = () => {
-    let finalMessage = input.trim();
-    if (finalMessage || attachedFile) {
-      try {
-        if (window.speechSynthesis) {
-          const unlockUtterance = new SpeechSynthesisUtterance('');
-          unlockUtterance.volume = 0;
-          window.speechSynthesis.speak(unlockUtterance);
-        }
-      } catch(e) {
-        // Ignore unlock errors
-      }
+    const finalMessage = input.trim();
+    if (!busy && (finalMessage || attachedFile)) {
       onSend(finalMessage, attachedFile);
       setInput('');
       setAttachedFile(null);
     }
   };
 
+  const busy = systemState === 'THINKING' || systemState === 'SEARCHING' || systemState === 'ANALYZING';
   const toggleMic = () => {
-    if (systemState === 'LISTENING') setSystemState('ONLINE');
-    else setSystemState('LISTENING');
+    onStopSpeech();
+    voice.select('manual');
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,24 +121,19 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             ref={textInputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSend()}
             aria-label="Ask ADVIS"
             placeholder="Ask ADVIS…"
-            className="flex-1 bg-transparent border-none outline-none text-cyan-50 placeholder-cyan-500/30 tracking-widest text-sm font-mono"
-            disabled={systemState === 'THINKING' || systemState === 'SEARCHING' || systemState === 'ANALYZING'}
+            className="min-w-0 flex-1 bg-transparent border-none outline-none text-cyan-50 placeholder-cyan-500/30 tracking-widest text-sm font-mono"
           />
           
           <div className="relative flex items-center justify-center">
-            {systemState === 'ONLINE' && wakeWordEnergy > 5 && (
-              <div 
-                className="absolute inset-0 bg-cyan-400 rounded-lg blur-md transition-opacity duration-75 pointer-events-none"
-                style={{ opacity: Math.min(wakeWordEnergy / 100, 0.8) }}
-              />
-            )}
             <button 
               onClick={toggleMic}
             type="button"
-            aria-label="Toggle microphone"
+            aria-label={voice.mode === 'manual' ? 'Stop microphone' : 'Start dictation'}
+              disabled={busy}
+              aria-pressed={voice.mode === 'manual'}
               className={`relative z-10 p-3 rounded-lg transition-all duration-300 ${
                 systemState === 'LISTENING' 
                   ? 'bg-cyan-500/20 text-cyan-400 shadow-[0_0_15px_rgba(0,255,255,0.5)] animate-pulse' 
@@ -152,11 +144,14 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             </button>
           </div>
 
-          <button 
+          {speechPending && <button type="button" aria-label="Stop speech" onClick={onStopSpeech} className="rounded-lg p-3 text-cyan-100 hover:bg-cyan-500/20 focus-visible:outline">
+            <Square size={18} />
+          </button>}
+          <button
             onClick={handleSend}
             type="button"
             aria-label="Send command"
-            disabled={(!input.trim() && !attachedFile) || systemState === 'THINKING' || systemState === 'SEARCHING' || systemState === 'ANALYZING'}
+            disabled={(!input.trim() && !attachedFile) || busy}
             className="p-3 bg-cyan-500/20 text-cyan-400 rounded-lg hover:bg-cyan-500/40 hover:shadow-[0_0_15px_rgba(0,255,255,0.5)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Send size={20} />
@@ -165,17 +160,44 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
         </div>
       </div>
       
+      {voice.error && <p role="alert" className="px-2 text-xs text-amber-200">{voice.error}</p>}
+      <div className="flex flex-wrap items-center gap-2 px-2 text-xs text-cyan-100">
+        <button type="button" aria-pressed={voice.mode === 'wake'} disabled={busy && voice.mode !== 'wake'}
+          title="Foreground only. Your browser may process audio online. ADVIS prepares a draft and never sends it automatically."
+          className="rounded border border-cyan-400/40 px-2 py-1 hover:bg-cyan-500/20 focus-visible:outline disabled:opacity-60"
+          onClick={() => { onStopSpeech(); voice.select('wake'); }}>
+          Wake word: {voice.mode === 'wake' ? 'On' : 'Off'}
+        </button>
+        {voice.mode === 'wake' && <span role="status">{voice.active ? 'Mic active: say “Hey ADVIS”' : 'Wake mic paused or starting'}</span>}
+        <details className="relative">
+          <summary className="cursor-pointer rounded px-2 py-1 focus-visible:outline">Voice settings</summary>
+          <div className="absolute bottom-full left-0 z-20 mb-2 grid w-52 gap-2 rounded-lg border border-cyan-400/50 bg-slate-950 p-3 shadow-lg">
+            <label>Language<select aria-label="Language" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.language}
+               onChange={e => { voice.stop(); onStopSpeech(); setVoicePrefs({ ...voicePrefs, language: e.target.value as VoiceLanguage }); }}>
+              <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mixed">English + हिन्दी</option>
+            </select></label>
+            <label>Answer length<select aria-label="Answer length" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.length}
+               onChange={e => setVoicePrefs({ ...voicePrefs, length: e.target.value as AnswerLength })}>
+              <option value="short">Short</option><option value="normal">Normal</option><option value="detailed">Detailed</option>
+            </select></label>
+            <label>Pronunciations<textarea aria-label="Pronunciations" rows={2} maxLength={1500} placeholder="ADVIS=Ad-viss" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.pronunciations}
+              onChange={e => setVoicePrefs({ ...voicePrefs, pronunciations: e.target.value })} /></label>
+            <p className="text-cyan-200/80">One term=spoken form per line. Dictation adds to your draft; it never sends. Your browser may process microphone audio online.</p>
+          </div>
+        </details>
+      </div>
       <AudioSpectrumBar audioLevel={audioLevel} systemState={systemState} />
             <div className="flex justify-between items-center mt-2 px-2">
         <div className="flex min-w-0 flex-wrap gap-2 text-[10px] font-mono tracking-wider items-center sm:gap-4">
           <span role="status" className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
-          <div className="flex items-center gap-2 border border-cyan-500/30 px-2 py-1 rounded bg-black/40">
-             {systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">INPUT READY</span></>}
+          <div role="status" className="flex items-center gap-2 border border-cyan-500/30 px-2 py-1 rounded bg-black/40">
+             {systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">IDLE</span></>}
              {systemState === 'LISTENING' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(0,255,255,0.8)] animate-pulse"></div><span className="text-cyan-400 font-bold">LISTENING...</span></>}
-             {systemState === 'THINKING' && <><div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce"></div><span className="text-orange-400">PROCESSING...</span></>}
+             {systemState === 'THINKING' && <><div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce"></div><span className="text-orange-400">THINKING...</span></>}
              {systemState === 'SEARCHING' && <><div className="w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.8)] animate-pulse"></div><span className="text-blue-400 font-bold">SEARCHING...</span></>}
              {systemState === 'ANALYZING' && <><div className="w-1.5 h-1.5 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.8)] animate-pulse"></div><span className="text-purple-400 font-bold">ANALYZING VISUAL DATA...</span></>}
              {systemState === 'SPEAKING' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse"></div><span className="text-cyan-300">SPEAKING...</span></>}
+             {systemState === 'OFFLINE' && <span className="text-amber-200">OFFLINE</span>}
              {systemState === 'ERROR' && <><div className="w-1.5 h-1.5 rounded-full bg-red-500"></div><span className="text-red-500">ERROR</span></>}
              {systemState === 'BOOTING' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-800"></div><span className="text-cyan-800">BOOTING...</span></>}
              {systemState === 'CONNECTING' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-800"></div><span className="text-cyan-800">CONNECTING...</span></>}

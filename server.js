@@ -1609,6 +1609,7 @@ Output JSON only, in this exact format:
     const { 
       message, 
       mode, 
+      replyPreferences,
       deviceId: _clientDeviceId = 'default',
       conversationId: requestedConversationId,
       image, 
@@ -1658,6 +1659,7 @@ Output JSON only, in this exact format:
       const result = await processButlerTurn({
         message,
         mode,
+        replyPreferences,
         deviceId,
         image,
         butlerContext,
