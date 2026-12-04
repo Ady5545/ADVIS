@@ -267,7 +267,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
           </button>
         <button type="button" onClick={onOpenPalette} aria-label="Open command palette"
           aria-keyshortcuts="Control+k Meta+k" title="Command palette (Ctrl or ⌘ + K)" className="grid min-h-9 min-w-8 place-items-center rounded text-cyan-300 hover:bg-cyan-500/10 focus-visible:outline">
-          <Command size={16} aria-hidden="true" />
+          <Command size={16} aria-hidden="true" /><span className="advis-flight-command-label" aria-hidden="true">Palette</span>
         </button>
         <button
           onClick={() => setView('settings')}

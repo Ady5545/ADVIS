@@ -8,13 +8,14 @@ import * as THREE from 'three';
 import { HologramCore } from './HologramCore';
 import { ChatPanel } from './ChatPanel';
 import { InputArea } from './InputArea';
-import { Sidebar } from './Sidebar';
+import { AdvisWordmark, Sidebar } from './Sidebar';
 import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
-import { useCoreStatus } from './useCoreStatus';
+import { coreStatusText, useCoreStatus } from './useCoreStatus';
 import { CoreOptics } from './assistant/CoreOptics';
 import { instrumentReadout } from './assistant/consoleInstrument';
 import './assistant/consoleInstrument.css';
+import './assistant/flightDeck.css';
 import { MissionCenter } from './assistant/MissionCenter';
 import { parseLocalGuideIntent } from './assistant/jarvisGuideIntent';
 import type { GuideId } from './assistant/jarvisGuideModel';
@@ -826,7 +827,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
             <pointLight position={[0, 5, -5]} intensity={1.5} color="#0ea5e9" />
             <GestureFrameUpdater handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession} />
             <CameraRig isSpatial={!!currentSpatialObject || !!activeLearningSession} reducedMotion={reducedMotion} />
-            {!quiet && <group scale={isSpatialWorkspace ? 1 : 1.32}>
+            {!quiet && <group scale={isSpatialWorkspace ? 1 : 1.53}>
               <HologramCore systemState={systemState} audioLevel={audioLevel} bass={0} treble={0}
                 reducedMotion={reducedMotion} hologramIntensity={hologramIntensity} themeColor="#0088ff"
                 isSpatial={isSpatialWorkspace} />
@@ -881,37 +882,53 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       </div>}
 
       {/* UI Layer */}
-      <div className="advis-console absolute inset-0 z-10 pointer-events-none" inert={!!(currentSpatialObject || activeLearningSession)}>
+      <div className="advis-console advis-flight-deck absolute inset-0 z-10 pointer-events-none" inert={isSpatialWorkspace}>
+        <header className={`advis-flight-header ${isSpatialWorkspace ? 'advis-console-hidden' : ''}`}>
+          <AdvisWordmark />
+          <span className="advis-flight-title">Flight Deck</span>
+          <span className={`advis-flight-model ${coreStatus === 'configured' ? '' : 'advis-flight-model-limited'}`}>
+            <i aria-hidden="true" />{coreStatusText[coreStatus]}
+          </span>
+        </header>
         <div className={`advis-mobile-rail ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>
           <MobileNav currentView={currentView} setView={setCurrentView} />
         </div>
         <div className={`advis-workbench ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>
           <aside className="advis-desktop-rail">
             <Sidebar currentView={currentView} setView={setCurrentView} />
-            {!quiet && workspaceLayout.layout.showSidePanels && <div className="advis-telemetry"><SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} /></div>}
+            {!quiet && workspaceLayout.layout.showSidePanels && <div className="advis-telemetry">
+              <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
+              <div className="advis-flight-aux" aria-label="Local system readout">
+                <SystemPanels side="right" handTracking={handTracking} coreStatus={coreStatus} />
+              </div>
+            </div>}
           </aside>
 
           <section aria-labelledby="advis-core-title" className="advis-stage" data-stage-signal={stageReadout.signal}>
             <header className="advis-stage-caption">
-              <span className="advis-kicker">Personal workspace</span>
               <h1 id="advis-core-title"><span>ADVIS</span> <span>Core</span></h1>
               <p>Your personal assistant and spatial workspace.</p>
-              <span className="advis-stage-state"><i aria-hidden="true" />{stageReadout.label}</span>
             </header>
-            {!quiet && <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true"><CoreOptics /></div>}
-            {!quiet && <div className="advis-aperture" aria-hidden="true"><i /><i /><i /><i /></div>}
-            <nav className="advis-stage-access" aria-label="Quick access">
-              <button type="button" onClick={() => openMission('reminders')}>
-                <CalendarDays size={16} aria-hidden="true" /><span>Reminders</span><small aria-hidden="true">01</small><ChevronRight size={13} aria-hidden="true" />
-              </button>
-              <button type="button" onClick={() => openMission('daily')}>
-                <ListChecks size={16} aria-hidden="true" /><span>Daily Briefing</span><small aria-hidden="true">02</small><ChevronRight size={13} aria-hidden="true" />
-              </button>
-              <button type="button" onClick={() => openMission('guide')}>
-                <Compass size={16} aria-hidden="true" /><span>Jarvis Guide</span><small aria-hidden="true">03</small><ChevronRight size={13} aria-hidden="true" />
-              </button>
-            </nav>
+            {!quiet && <>
+              <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true"><CoreOptics /></div>
+              <div className="advis-flight-floor" aria-hidden="true" />
+              <div className="advis-aperture" aria-hidden="true"><i /><i /><i /><i /></div>
+            </>}
+            <span className="advis-stage-state"><i aria-hidden="true" />{stageReadout.label}</span>
           </section>
+
+          <nav className="advis-stage-access advis-flight-missions" aria-label="Quick access">
+            <h2>Mission tools</h2>
+            <button type="button" onClick={() => openMission('reminders')}>
+              <CalendarDays size={16} aria-hidden="true" /><span>Reminders</span><ChevronRight size={13} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => openMission('daily')}>
+              <ListChecks size={16} aria-hidden="true" /><span>Daily Briefing</span><ChevronRight size={13} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => openMission('guide')}>
+              <Compass size={16} aria-hidden="true" /><span>Jarvis Guide</span><ChevronRight size={13} aria-hidden="true" />
+            </button>
+          </nav>
 
           <section aria-labelledby="advis-conversation-title" className="advis-conversation">
             <header className="advis-conversation-header">
@@ -923,10 +940,6 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
                 onClick={() => workspaceLayout.setLayout({ ...workspaceLayout.layout, showConversation: true })}>Show conversation</button>}
           </section>
 
-          {!quiet && workspaceLayout.layout.showSidePanels &&
-            <aside className="advis-aux" aria-label="Local system readout">
-              <SystemPanels side="right" handTracking={handTracking} coreStatus={coreStatus} />
-            </aside>}
         </div>
 
         <div className={`advis-composer-dock ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>

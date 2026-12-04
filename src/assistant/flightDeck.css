@@ -1,0 +1,209 @@
+/* Flight Deck: generous projection volume between compact, usable instrument bays. */
+@layer components {
+  .advis-flight-deck {
+    --advis-gutter: clamp(8px, 1.5vw, 22px);
+    --flight-rail: clamp(156px, 15vw, 207px);
+    --flight-bay: clamp(212px, 19vw, 290px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: clamp(7px, 1vw, 14px);
+  }
+
+  .advis-flight-header {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding-inline: 6px;
+  }
+
+  .advis-flight-header .advis-brand { padding: 0; gap: 8px; }
+  .advis-flight-header .advis-brand-symbol { width: 32px; height: 32px; }
+  .advis-flight-header .advis-brand-symbol svg { width: 22px; height: 22px; }
+  .advis-flight-header .advis-brand small { display: none; }
+  .advis-flight-title {
+    color: var(--advis-accent);
+    text-transform: uppercase;
+    font: 650 clamp(.67rem, 1.2vw, .86rem)/1.25 ui-monospace, monospace;
+    letter-spacing: .21em;
+    white-space: nowrap;
+  }
+  .advis-flight-model {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    color: var(--advis-muted);
+    font: 600 .69rem/1.18 ui-monospace, monospace;
+    text-align: right;
+  }
+  .advis-flight-model i {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--advis-accent);
+  }
+  .advis-flight-model-limited i { background: #f5c379; }
+  .advis-flight-header { border-bottom: 1px solid var(--advis-rule); padding-bottom: 7px; }
+  .advis-flight-deck .advis-sidebar .advis-brand,
+  .advis-flight-deck .advis-mobile-nav .advis-brand { display: none; }
+
+  .advis-flight-deck .advis-workbench {
+    grid-area: 2 / 1;
+    grid-template-columns: var(--flight-rail) minmax(0, 1fr) var(--flight-bay);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'rail stage missions' 'rail stage thread';
+    gap: clamp(7px, 1vw, 14px);
+  }
+  .advis-flight-deck .advis-navigation { padding-top: 8px; }
+  .advis-flight-deck .advis-nav-item { min-height: 39px; }
+  .advis-flight-deck .advis-telemetry { display: grid; gap: 8px; }
+  .advis-flight-aux .advis-system-stack { gap: 8px; }
+  .advis-flight-aux .advis-system-tile h3 { margin-bottom: 4px; }
+  .advis-flight-deck .advis-stage { align-items: center; }
+  .advis-flight-deck .advis-core-viewport { inset: min(15%, 104px) 4% 12%; }
+  .advis-flight-deck .advis-stage-state { position: absolute; bottom: 19px; margin: 0; z-index: 1; }
+  .advis-flight-deck .advis-optical-grid { overflow: hidden; }
+  .advis-flight-deck .advis-optics-segments {
+    stroke: currentColor;
+    stroke-width: 6;
+    filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 66%, transparent));
+  }
+  .advis-flight-deck .advis-optics-segments > :nth-child(2) { stroke-width: 13; opacity: .65; }
+  .advis-flight-deck .advis-optics-segments > :nth-child(3) { stroke-width: 2; }
+  .advis-flight-deck .advis-optics-contact { fill: currentColor; }
+
+  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage {
+    background:
+      linear-gradient(90deg, #050e20b3, transparent 26% 74%, #050e20b3),
+      linear-gradient(180deg, #081930ab, transparent 22% 76%, #061225cf);
+  }
+
+  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage-caption,
+  .advis-shell[data-advis-quiet="true"] .advis-flight-deck .advis-stage-caption {
+    align-self: center;
+    text-align: center;
+    max-width: 95%;
+    padding: 15px 10px 0;
+  }
+  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage-caption h1 {
+    font-size: clamp(2rem, 4vw, 4rem);
+    letter-spacing: -.035em;
+  }
+  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage-caption h1 span:last-child {
+    display: inline-block;
+  }
+  .advis-flight-deck .advis-stage-caption p { max-width: none; margin-top: 4px; }
+
+  .advis-flight-floor {
+    position: absolute;
+    bottom: 6%;
+    left: 6%;
+    right: 6%;
+    height: 26%;
+    pointer-events: none;
+    background:
+      repeating-radial-gradient(ellipse at center, color-mix(in srgb, var(--advis-accent) 28%, transparent) 0 1px, transparent 1px 14px),
+      linear-gradient(90deg, transparent, color-mix(in srgb, var(--advis-accent) 12%, transparent), transparent);
+    clip-path: polygon(16% 0, 84% 0, 100% 100%, 0 100%);
+    transform: perspective(440px) rotateX(63deg);
+    transform-origin: center bottom;
+    mask-image: radial-gradient(ellipse, #000 8%, transparent 70%);
+  }
+  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-aperture { inset: 11px; }
+  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-aperture i {
+    width: 28px;
+    height: 20px;
+    border-color: var(--advis-accent);
+  }
+
+  .advis-flight-deck .advis-flight-missions {
+    grid-area: missions;
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    padding: 9px;
+    background: var(--advis-panel);
+    border: 1px solid var(--advis-rule);
+    border-radius: var(--advis-radius);
+  }
+  .advis-flight-missions h2 {
+    color: var(--advis-muted);
+    font: 650 .69rem/1.25 ui-monospace, monospace;
+    letter-spacing: .11em;
+    text-transform: uppercase;
+    margin: 2px 4px 4px;
+  }
+  .advis-flight-deck .advis-flight-missions button { min-height: 38px; }
+  .advis-flight-deck .advis-conversation-header { padding: 10px 12px; }
+  .advis-flight-deck .advis-transcript { padding: 11px; }
+  .advis-flight-deck .advis-composer-dock { grid-area: 3 / 1; }
+  .advis-flight-deck .advis-composer { width: 100%; }
+  .advis-flight-deck .advis-command-actions button:first-child {
+    background: color-mix(in srgb, var(--advis-accent) 18%, var(--advis-panel));
+  }
+  .advis-flight-command-label { display: none; }
+
+  @media (min-width: 961px) {
+    .advis-flight-deck .advis-composer { grid-template-columns: minmax(0, 1fr) minmax(280px, auto); gap: 4px 10px; }
+    .advis-flight-deck .advis-compose-frame { grid-column: 1; grid-row: 2; }
+    .advis-flight-deck .advis-voice-tools { grid-column: 1; grid-row: 3; }
+    .advis-flight-deck .advis-attachment { grid-column: 1; grid-row: 1; }
+    .advis-flight-deck .advis-composer > :is([role="alert"], [role="status"]) { grid-column: 1; }
+    .advis-flight-deck .advis-command-footer {
+      grid-column: 2;
+      grid-row: 2 / 4;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
+      border-top: 0;
+      border-inline-start: 1px solid var(--advis-rule);
+      padding: 0 0 0 10px;
+    }
+    .advis-flight-deck .advis-command-actions { margin-inline-start: 0; }
+    .advis-flight-deck .advis-command-actions :nth-child(2) { grid-auto-flow: column; gap: 4px; padding-inline: 7px; }
+    .advis-flight-command-label { display: inline; font-size: .73rem; }
+  }
+
+  @media (max-width: 1199px) and (min-width: 961px) {
+    .advis-flight-deck .advis-telemetry { display: none; }
+  }
+
+  @media (max-width: 960px) {
+    .advis-flight-deck { grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 5px; }
+    .advis-flight-deck .advis-mobile-rail { grid-area: 2 / 1; }
+    .advis-flight-deck .advis-mobile-nav { display: block; }
+    .advis-flight-deck .advis-mobile-destinations { padding-top: 2px; padding-bottom: 3px; }
+    .advis-flight-deck .advis-workbench {
+      grid-area: 3 / 1;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(146px, 1.5fr) auto minmax(75px, .9fr);
+      grid-template-areas: 'stage' 'missions' 'thread';
+      gap: 6px;
+    }
+    .advis-flight-deck .advis-composer-dock { grid-area: 4 / 1; }
+    .advis-flight-deck .advis-flight-missions {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 3px;
+    }
+    .advis-flight-deck .advis-flight-missions h2 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .advis-flight-deck .advis-flight-missions button { min-height: 40px; }
+    .advis-flight-deck .advis-core-viewport { inset: 49px 4px 29px; }
+    .advis-flight-deck .advis-stage-state { bottom: 7px; padding: 2px 6px; }
+    .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage-caption,
+    .advis-shell[data-advis-quiet="true"] .advis-flight-deck .advis-stage-caption { padding-top: 7px; }
+    .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage-caption h1 { font-size: clamp(1.55rem, 5.8vw, 2.2rem); margin-top: 2px; }
+    .advis-flight-deck .advis-stage-caption p { display: none; }
+    .advis-flight-floor { bottom: 5%; }
+    .advis-flight-deck .advis-flight-title { letter-spacing: .13em; }
+  }
+
+  @media (max-height: 685px) and (max-width: 960px) {
+    .advis-flight-deck .advis-workbench { grid-template-rows: minmax(120px, 1.3fr) auto minmax(57px, .9fr); }
+    .advis-flight-deck .advis-core-viewport { inset: 41px 4px 26px; }
+    }
+}
