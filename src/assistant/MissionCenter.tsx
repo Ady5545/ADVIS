@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Bell, Radio, Monitor, X } from 'lucide-react';
+import { LocalTimers } from './LocalTimers';
+import { DecisionJournal } from './DecisionJournal';
 import {
-  createReminder, describeBriefing, dueReminders, parseBriefing, readReminders, writeReminders, REMINDER_KEY,
-  type Briefing, type Reminder,
+  completeReminder, createReminder, describeBriefing, dueReminders, parseBriefing, parseLocalTime,
+  readReminders, snoozeReminder, writeReminders, REMINDER_KEY,
+  type Briefing, type Reminder, type ReminderProposal, type Repeat,
 } from './missionModel';
 
 const control = 'rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-2 text-sm text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
 const input = 'min-h-10 w-full rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
 const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
-export function MissionCenter({ open, onOpen, onClose, onDevices }: {
+const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
+  ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
+
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
+  reminderDraft: (ReminderProposal & { request: string }) | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
@@ -19,6 +26,20 @@ export function MissionCenter({ open, onOpen, onClose, onDevices }: {
   const [reminderError, setReminderError] = useState('');
   const [title, setTitle] = useState('');
   const [due, setDue] = useState('');
+  const [repeat, setRepeat] = useState<'once' | 'custom' | 'daily' | 'weekdays' | 'monthly'>('once');
+  const [days, setDays] = useState('2');
+  const [request, setRequest] = useState('');
+  const [proposalNotice, setProposalNotice] = useState('');
+
+  useEffect(() => {
+    if (!reminderDraft) return;
+    setTitle(reminderDraft.title);
+    setDue(reminderDraft.due);
+    setRepeat('once');
+    setRequest(reminderDraft.request);
+    setReminderError('');
+    setProposalNotice(reminderDraft.note ?? 'Check the details below, then confirm. Nothing has been saved yet.');
+  }, [reminderDraft]);
   const [now, setNow] = useState(Date.now);
   const [brief, setBrief] = useState<Briefing | null>(null);
   const [briefError, setBriefError] = useState('');
@@ -75,7 +96,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices }: {
       setReminderError('');
       return true;
     } catch (err) {
-      setReminderError(err instanceof Error && err.message.startsWith('Remove an old') ? err.message : 'Could not save to this browser.');
+      setReminderError(err instanceof Error && /^(?:Remove an old|Could not calculate|Only a pending)/.test(err.message) ? err.message : 'Could not save to this browser.');
       return false;
     }
   }
@@ -83,10 +104,14 @@ export function MissionCenter({ open, onOpen, onClose, onDevices }: {
   function add(e: FormEvent) {
     e.preventDefault();
     try {
-      const item = createReminder(title, new Date(due).getTime(), Date.now(), crypto.randomUUID());
+      const rule = repeat === 'once' ? undefined : repeat === 'custom' ? { everyDays: Number(days) } : repeat;
+      const item = createReminder(title, parseLocalTime(due), Date.now(), crypto.randomUUID(), rule, request);
       if (editReminders(items => [...items, item])) {
         setTitle('');
         setDue('');
+        setRepeat('once');
+        setRequest('');
+        setProposalNotice('');
         setNow(Date.now());
       }
     } catch (err) { setReminderError(err instanceof Error ? err.message : 'This reminder could not be added.'); }
@@ -106,7 +131,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices }: {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="mission-title" className="m-0 text-2xl font-semibold tracking-tight text-cyan-100">Command Center</h2>
-            <p className="mt-1 text-sm text-slate-300">Your reminders, traffic briefing and enrolled devices in one place.</p>
+            <p className="mt-1 text-sm text-slate-300">Your reminders, timers, traffic briefing and enrolled devices.</p>
           </div>
           <button type="button" aria-label="Close Command Center" onClick={onClose} className={control}><X size={18} /></button>
         </div>
@@ -116,25 +141,45 @@ export function MissionCenter({ open, onOpen, onClose, onDevices }: {
           <h3 id="mission-reminders" className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={17} className="text-cyan-300" /> Reminders</h3>
           <p className="mb-3 text-sm text-slate-300">Saved in this browser. Overdue reminders appear when you reopen ADVIS; no background notifications yet.</p>
           <form onSubmit={add} className="grid gap-2">
+            {proposalNotice && <p role="status" className="rounded-lg border border-cyan-700 px-3 py-2 text-sm text-cyan-100">{proposalNotice}</p>}
             <label className="text-sm" htmlFor="mission-reminder-title">Reminder</label>
             <input className={input} id="mission-reminder-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={140} placeholder="Check Admission Pitara" />
             <label className="text-sm" htmlFor="mission-reminder-time">When (device time)</label>
             <input className={input} id="mission-reminder-time" type="datetime-local" value={due} onChange={e => setDue(e.target.value)} required />
-            <button type="submit" className={control} disabled={!ready}>Add reminder</button>
+            <label className="text-sm" htmlFor="mission-reminder-repeat">Repeat</label>
+            <select className={input} id="mission-reminder-repeat" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
+              <option value="once">Does not repeat</option><option value="daily">Daily</option>
+              <option value="weekdays">Weekdays</option><option value="monthly">Monthly</option>
+              <option value="custom">Every N days</option>
+            </select>
+            {repeat === 'custom' && <>
+              <label className="text-sm" htmlFor="mission-repeat-days">Days between reminders</label>
+              <input className={input} id="mission-repeat-days" value={days} onChange={e => setDays(e.target.value)} type="number" min="1" max="365" required />
+            </>}
+            {repeat !== 'once' && <p className="text-xs text-slate-300">After you mark an occurrence done, ADVIS schedules the next one using this device’s calendar. Missed occurrences don’t pile up.</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className={control} disabled={!ready}>{request ? 'Confirm reminder' : 'Add reminder'}</button>
+              {request && <button type="button" className={control} onClick={() => { setTitle(''); setDue(''); setRepeat('once'); setRequest(''); setProposalNotice(''); setReminderError(''); }}>Discard draft</button>}
+            </div>
           </form>
           {reminderError && <p role="alert" className="mt-2 text-sm text-amber-200">{reminderError}</p>}
           {itemOrder.length === 0 ? <p className="mt-4 text-sm text-slate-400">No reminders saved.</p> : <ul aria-label="Saved reminders" className="mt-4 grid gap-2">
             {itemOrder.map(item => <li key={item.id} className="grid gap-2 border-t border-slate-700 pt-2">
               <span className="break-words text-sm font-medium">{item.title}</span>
-              <span className="text-xs text-slate-300">{date(item.dueAt)} · {item.handledAt !== null ? 'Done' : item.dueAt <= now ? 'Due' : 'Scheduled'}</span>
+              <span className="text-xs text-slate-300">{date(item.dueAt)} · {item.handledAt !== null ? 'Done' : item.dueAt <= now ? 'Due' : 'Scheduled'}{item.repeat && ' · ' + repeatLabel(item.repeat)}</span>
+              {item.request && <details className="text-xs text-slate-300"><summary className="cursor-pointer">Original request</summary><p className="mt-1 break-words">{item.request}</p></details>}
               <div className="flex flex-wrap gap-2">
-                {item.handledAt === null && <button type="button" className={control} onClick={() => editReminders(items => items.map(row => row.id === item.id ? { ...row, handledAt: Date.now() } : row))}>Mark done</button>}
+                {item.handledAt === null && <button type="button" className={control} onClick={() => editReminders(items => items.map(row => row.id === item.id ? completeReminder(row, Date.now()) : row))}>Mark done</button>}
+                {item.handledAt === null && item.dueAt <= now && <button type="button" className={control}
+                  onClick={() => editReminders(items => items.map(row => row.id === item.id ? snoozeReminder(row, Date.now(), 10) : row))}>Snooze 10 min</button>}
                 <button type="button" className={control} aria-label={'Remove ' + item.title} onClick={() => editReminders(items => items.filter(row => row.id !== item.id))}>Remove</button>
               </div>
             </li>)}
           </ul>}
         </section>
         <div className="grid min-w-0 content-start gap-5">
+          <LocalTimers now={now} />
+          <DecisionJournal />
           <section aria-labelledby="mission-traffic" className="rounded-xl border border-slate-700 p-4">
             <h3 id="mission-traffic" className="mb-2 flex items-center gap-2 text-base font-semibold"><Radio size={17} className="text-cyan-300" /> Admission Pitara</h3>
             <p className="mb-3 text-sm text-slate-300">Import an aggregate report to read or hear a briefing. This does not connect to a live feed or upload your file.</p>

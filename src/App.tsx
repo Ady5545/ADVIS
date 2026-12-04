@@ -11,7 +11,7 @@ import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
 import { useCoreStatus } from './useCoreStatus';
 import { MissionCenter } from './assistant/MissionCenter';
-import { routeMissionIntent } from './assistant/missionModel';
+import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderProposal } from './assistant/missionModel';
 import { Background } from './Background';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { useVoicePlayback } from './assistant/useVoicePlayback';
@@ -102,6 +102,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 export default function App() {
   const coreStatus = useCoreStatus();
   const [missionOpen, setMissionOpen] = useState(false);
+  const [reminderDraft, setReminderDraft] = useState<(ReminderProposal & { request: string }) | null>(null);
   const [turnState, setSystemState] = useState<SystemState>('ONLINE');
   const [draft, setDraft] = useState('');
   const [voicePrefs, setVoicePrefs] = useState(readVoicePreferences);
@@ -409,6 +410,12 @@ export default function App() {
     playback.stop();
     voice.stop();
     
+    if (!file && isReminderRequest(text)) {
+      setReminderDraft({ ...proposeReminder(text, Date.now()), request: text.trim().slice(0, 240) });
+      setMissionOpen(true);
+      return 'Review the reminder draft in Command Center.';
+    }
+
     const missionIntent = file ? null : routeMissionIntent(text);
     if (missionIntent) {
       setSystemState('ONLINE');
@@ -1053,6 +1060,7 @@ export default function App() {
       <DeviceNetwork visible={currentView === 'devices'} />
       <MissionCenter
         open={missionOpen}
+        reminderDraft={reminderDraft}
         onOpen={() => setMissionOpen(true)}
         onClose={() => setMissionOpen(false)}
         onDevices={() => { setMissionOpen(false); setCurrentView('devices'); }}

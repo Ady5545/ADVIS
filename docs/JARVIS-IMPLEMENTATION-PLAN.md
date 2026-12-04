@@ -115,3 +115,13 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 - The composer can stop spoken output, start dictation during playback, and start another turn. It separates model and recognition events from actual speaking status. Dictation appends to the draft and never submits implicitly; permission or support errors do not erase draft text or attachments.
 - Foreground “Hey ADVIS” wake capture is opt-in for the current session and switches off on hide or send. It stages a draft for review, not a fully voice-only command loop. Browser recognition may use a network service and takes one locale at a time. Mixed playback chooses an available English or Hindi voice per script segment; real code-switching accuracy and voice availability vary by device.
 - Language, requested response length, and pronunciation mappings are browser-local preferences. Only allowlisted language and length options reach generation; pronunciation edits affect audio, not replies or history. No ADVIS sign-up was added. The underlying general conversation provider is unchanged. Phone calls, background scheduling, live analytics, owner-only workspace migration and real-device validation remain separate gates.
+
+## Local time tools
+
+- Type or dictate and submit a command such as “remind me tomorrow at 7 pm to Check Admission Pitara” or “remind me to stretch in 20 minutes.” ADVIS opens an editable browser-local draft without calling the model. “At seven” requires AM or PM; unsupported or invalid dates require manual correction. Confirming is the only step that saves.
+- Reminder forms support once, daily, weekdays, monthly and every N days. Marking an occurrence done finds the next applicable time, skipping missed occurrences. A 10-minute snooze retains the title, original wording and repeat anchor. Recurrence follows the current device calendar; fixed IANA-timezone recurrence across travel is not implemented.
+- Named countdowns and the stopwatch recover from refresh by using timestamps. This is browser-local persistence, not guaranteed app launch while offline, a background alarm, or cross-device sync. A persistent job worker, scheduled inbox, quiet hours, and cross-device delivery are still separate milestones.
+
+## Local decision journal
+
+- Command Center can record a decision, its reasons and an optional revisit date, then display or remove the entry. It stays in the current browser and does not call the model. The date is a reference, not a scheduled alert; project-scoped access, private/guest isolation and cross-device sync are not implemented by this feature.

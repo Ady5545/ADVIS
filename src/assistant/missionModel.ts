@@ -1,7 +1,11 @@
 export const REMINDER_KEY = 'advis.assistant.reminders.v1';
 const MAX_HORIZON = 366 * 24 * 60 * 60 * 1000;
 
-export type Reminder = { id: string; title: string; dueAt: number; handledAt: number | null };
+export type Repeat = 'daily' | 'weekdays' | 'monthly' | { everyDays: number };
+export type Reminder = {
+  id: string; title: string; dueAt: number; handledAt: number | null;
+  repeat?: Repeat; anchorAt?: number; request?: string;
+};
 export type Briefing = {
   site: 'admissionpitara.com';
   source: string;
@@ -19,13 +23,122 @@ const count = (value: unknown): value is number => typeof value === 'number' && 
 const stamp = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) &&
   /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 
-export function createReminder(title: string, dueAt: number, now: number, id: string): Reminder {
+function validRepeat(value: unknown): value is Repeat {
+  return value === 'daily' || value === 'weekdays' || value === 'monthly' ||
+    (object(value) && count(value.everyDays) && value.everyDays >= 1 && value.everyDays <= 365);
+}
+
+export function createReminder(title: string, dueAt: number, now: number, id: string, repeat?: Repeat, request?: string): Reminder {
   const clean = title.trim();
   if (!clean || clean.length > 140) throw new Error('Enter a reminder between 1 and 140 characters.');
   if (!Number.isSafeInteger(dueAt) || dueAt <= now || dueAt - now > MAX_HORIZON) {
     throw new Error('Choose a future time within the next year.');
   }
-  return { id, title: clean, dueAt, handledAt: null };
+  if (repeat !== undefined && !validRepeat(repeat)) throw new Error('Enter a repeat interval from 1 to 365 days.');
+  if (repeat === 'weekdays' && [0, 6].includes(new Date(dueAt).getDay())) {
+    throw new Error('Choose a weekday for the first occurrence.');
+  }
+  return { id, title: clean, dueAt, handledAt: null,
+    ...(repeat === undefined ? {} : { repeat, anchorAt: dueAt }),
+    ...(request ? { request: request.slice(0, 240) } : {}) };
+}
+
+const DAY = 86_400_000;
+const calendarDay = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY;
+
+function nextOccurrence(anchorAt: number, repeat: Repeat, after: number): number {
+  const a = new Date(anchorAt);
+  const now = new Date(after);
+  if (repeat === 'monthly') {
+    let month = Math.max(1, (now.getFullYear() - a.getFullYear()) * 12 + now.getMonth() - a.getMonth());
+    const at = (n: number) => new Date(a.getFullYear(), a.getMonth() + n,
+      Math.min(a.getDate(), new Date(a.getFullYear(), a.getMonth() + n + 1, 0).getDate()), a.getHours(), a.getMinutes()).getTime();
+    return at(month) > after ? at(month) : at(month + 1);
+  }
+  const interval = typeof repeat === 'object' ? repeat.everyDays : 1;
+  let offset = Math.max(interval, Math.floor((calendarDay(now) - calendarDay(a)) / interval) * interval);
+  for (;;) {
+    const next = new Date(a.getFullYear(), a.getMonth(), a.getDate() + offset, a.getHours(), a.getMinutes());
+    if (!Number.isFinite(next.getTime())) throw new Error('Could not calculate the next reminder date.');
+    if (next.getTime() > after && (repeat !== 'weekdays' || ![0, 6].includes(next.getDay()))) return next.getTime();
+    offset += interval;
+  }
+}
+
+export function completeReminder(item: Reminder, now: number): Reminder {
+  if (item.handledAt !== null) return item;
+  if (!item.repeat || item.anchorAt === undefined) return { ...item, handledAt: now };
+  return { ...item, dueAt: nextOccurrence(item.anchorAt, item.repeat, Math.max(now, item.dueAt)) };
+}
+
+export function snoozeReminder(item: Reminder, now: number, minutes: number): Reminder {
+  if (item.handledAt !== null || item.dueAt > now) throw new Error('Only a pending reminder that is due can be snoozed.');
+  if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Choose a snooze between 1 and 1440 minutes.');
+  return { ...item, dueAt: now + minutes * 60_000 };
+}
+
+export function toLocalInput(time: number): string {
+  const d = new Date(time);
+  const parts = [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, '0'));
+  return parts.slice(0, 3).join('-') + 'T' + parts.slice(3).join(':');
+}
+
+export function parseLocalTime(input: string): number {
+  const time = new Date(input).getTime();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input) || !Number.isFinite(time) || toLocalInput(time) !== input) {
+    throw new Error('Choose a valid local date and time.');
+  }
+  const currentOffset = new Date(time).getTimezoneOffset();
+  for (const other of [time - DAY, time + DAY]) {
+    const delta = (new Date(other).getTimezoneOffset() - currentOffset) * 60_000;
+    if (delta && toLocalInput(time + delta) === input) throw new Error('This local time occurs twice during the clock change. Choose a different time.');
+  }
+  return time;
+}
+
+export const isReminderRequest = (text: string) => /^\s*(?:remind me\b|\/remind(?=\s|$))/i.test(text);
+
+export type ReminderProposal = { title: string; due: string; note?: string };
+export function proposeReminder(text: string, now: number): ReminderProposal {
+  const body = text.trim().replace(/^(?:remind me\b|\/remind(?=\s|$))\s*/i, '').slice(0, 240);
+  const clean = (title: string) => title.trim().replace(/^to\s+/i, '').slice(0, 140);
+  const missing = (title: string): ReminderProposal => ({ title: clean(title), due: '', note: 'Choose a date and time below, then confirm the reminder.' });
+  const relative = /^(.+?)\s+in\s+(\d{1,5})\s+(minutes?|hours?|days?)\.?$/i.exec(body);
+  if (relative) {
+    const n = Number(relative[2]);
+    const unit = relative[3].toLowerCase()[0];
+    const time = new Date(now);
+    if (unit === 'd') time.setDate(time.getDate() + n);
+    else time.setTime(now + n * (unit === 'h' ? 3600_000 : 60_000));
+    time.setSeconds(0, 0);
+    const stamp = time.getTime();
+    if (stamp > now && stamp - now <= MAX_HORIZON) {
+      const value = toLocalInput(stamp);
+      try { parseLocalTime(value); return { title: clean(relative[1]), due: value }; }
+      catch { return missing(relative[1]); }
+    }
+    return missing(relative[1]);
+  }
+  const clock = '(\\d{1,2}(?::\\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s*(am|pm)?';
+  const before = new RegExp('^(today|tomorrow) at ' + clock + '(?:\\s+to\\s+(.+))?$', 'i').exec(body);
+  const after = new RegExp('^(.+?)\\s+(today|tomorrow) at ' + clock + '$', 'i').exec(body);
+  if (before || after) {
+    const [day, raw, period, title] = before ? before.slice(1) : [after![2], after![3], after![4], after![1]];
+    const [hours, minutes = '0'] = raw.toLowerCase().split(':');
+    let h = /^\d+$/.test(hours) ? Number(hours) : 'one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(hours) + 1;
+    if (h <= 12 && h > 0 && !period && !/^0\d:/.test(raw)) return { title: clean(title || ''), due: '', note: 'Choose AM or PM in the time field before saving.' };
+    if (h > 23 || Number(minutes) > 59 || (period && (h < 1 || h > 12))) return missing(title || '');
+    if (period) h = h % 12 + (period.toLowerCase() === 'pm' ? 12 : 0);
+    const d = new Date(now);
+    // Build the requested wall-clock time before asking Date to interpret it.
+    d.setHours(12, 0, 0, 0);
+    if (day.toLowerCase() === 'tomorrow') d.setDate(d.getDate() + 1);
+    const value = toLocalInput(d.getTime()).slice(0, 11) + String(h).padStart(2, '0') + ':' + minutes.padStart(2, '0');
+    try { if (parseLocalTime(value) > now) return { title: clean(title || ''), due: value }; }
+    catch { /* require an explicit corrected local time */ }
+    return missing(title || '');
+  }
+  return missing(body);
 }
 
 export function readReminders(storage: StorageReader): Reminder[] {
@@ -35,7 +148,9 @@ export function readReminders(storage: StorageReader): Reminder[] {
   if (!Array.isArray(rows)) throw new Error('Invalid browser storage.');
   return rows.filter((row): row is Reminder => object(row) && typeof row.id === 'string' &&
     typeof row.title === 'string' && row.title.length > 0 && row.title.length <= 140 &&
-    count(row.dueAt) && (row.handledAt === null || count(row.handledAt))).slice(0, 100);
+    count(row.dueAt) && row.dueAt <= 8.64e15 && (row.handledAt === null || count(row.handledAt)) &&
+    (row.repeat === undefined || (validRepeat(row.repeat) && count(row.anchorAt) && row.anchorAt <= 8.64e15)) &&
+    (row.request === undefined || (typeof row.request === 'string' && row.request.length <= 240))).slice(0, 100);
 }
 
 export function writeReminders(storage: StorageReader, items: Reminder[]) {
