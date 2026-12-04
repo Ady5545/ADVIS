@@ -42,5 +42,30 @@ The repo already contains Electron main/preload code, packaging targets, device 
 
 ## Implementation record
 
-- This milestone is scoped to the website command workspace, local reminders, aggregate traffic import, and a path to the existing private Devices workspace.
+- The website Command Center is available from the composer or by typing `/reminders` or `/briefing`. `/devices` opens the existing private Devices screen without starting a connection.
+- Reminders persist in the same browser. Traffic reports are held only until reload; the briefing can be read aloud with browser speech. The traffic import accepts the aggregate fields documented below.
 - Not claimed here: live Admission Pitara feed, background alert delivery, synced reminders, signed installers, or verified remote desktop sessions.
+
+
+### Aggregate traffic import example
+
+This is sample data, not real Admission Pitara analytics. Use an actual aggregate export with equivalent field names and its correct time window. All times must include an offset or UTC marker. If present, `comparisonCount` must measure the same metric over an equivalent comparison period.
+
+```json
+{
+  "site": "admissionpitara.com",
+  "source": "Example analytics export",
+  "metric": "unique_visitors",
+  "windowStart": "2026-12-04T00:00:00+05:30",
+  "windowEnd": "2026-12-04T08:00:00+05:30",
+  "observedAt": "2026-12-04T08:05:00+05:30",
+  "count": 120,
+  "comparisonCount": 100
+}
+```
+
+`metric` can also be `sessions`. The briefing labels imported reports more than two hours old as stale. No request is sent to Admission Pitara or the ADVIS API during import.
+
+### Verification of the web milestone
+
+- Production build and all 37 automated tests passed. Chromium verified reminder creation and reload persistence, aggregate traffic import and comparison, and the handoff to Devices at a mobile viewport. The test traffic snapshot was synthetic. No desktop device was enrolled or controlled, and no existing API route was changed.

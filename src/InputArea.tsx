@@ -6,10 +6,11 @@ import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 import { HandTrackingData } from './useHandTracking';
 
-export function InputArea({ onSend, systemState, coreStatus, setSystemState, setView, currentView, audioLevel = 0, wakeWordEnergy = 0, handTracking }: {
+export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, setSystemState, setView, currentView, audioLevel = 0, wakeWordEnergy = 0, handTracking }: {
   onSend: (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null) => void, 
   systemState: SystemState,
   coreStatus: CoreStatus,
+  onOpenMissionCenter: () => void,
   setSystemState: (state: SystemState) => void,
   setView: (v: string) => void,
   currentView?: string,
@@ -166,7 +167,7 @@ export function InputArea({ onSend, systemState, coreStatus, setSystemState, set
       
       <AudioSpectrumBar audioLevel={audioLevel} systemState={systemState} />
             <div className="flex justify-between items-center mt-2 px-2">
-        <div className="flex gap-4 text-[10px] font-mono tracking-widest items-center">
+        <div className="flex min-w-0 flex-wrap gap-2 text-[10px] font-mono tracking-wider items-center sm:gap-4">
           <span role="status" className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
           <div className="flex items-center gap-2 border border-cyan-500/30 px-2 py-1 rounded bg-black/40">
              {systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">INPUT READY</span></>}
@@ -195,6 +196,10 @@ export function InputArea({ onSend, systemState, coreStatus, setSystemState, set
           )}
         </div>
 
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={onOpenMissionCenter} className="min-h-9 rounded-md border border-cyan-400/40 px-2.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-cyan-300">
+            Command Center
+          </button>
         <button 
           onClick={() => setView('settings')}
             type="button"
@@ -203,6 +208,7 @@ export function InputArea({ onSend, systemState, coreStatus, setSystemState, set
         >
           <Settings size={16} />
         </button>
+        </div>
       </div>
     </div>
   );

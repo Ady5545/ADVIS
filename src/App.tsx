@@ -10,6 +10,8 @@ import { Sidebar } from './Sidebar';
 import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
 import { useCoreStatus } from './useCoreStatus';
+import { MissionCenter } from './assistant/MissionCenter';
+import { routeMissionIntent } from './assistant/missionModel';
 import { Background } from './Background';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { playStateTransitionSound } from './audioEffects';
@@ -97,6 +99,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 
 export default function App() {
   const coreStatus = useCoreStatus();
+  const [missionOpen, setMissionOpen] = useState(false);
   const [systemState, setSystemState] = useState<SystemState>('ONLINE');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -515,6 +518,14 @@ export default function App() {
     if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
     if ((!text.trim() && !file) || systemState === 'THINKING' || systemState === 'SEARCHING' || systemState === 'ANALYZING') return "";
     
+    const missionIntent = file ? null : routeMissionIntent(text);
+    if (missionIntent) {
+      setSystemState('ONLINE');
+      if (missionIntent === 'devices') setCurrentView('devices');
+      else setMissionOpen(true);
+      return missionIntent === 'devices' ? 'Opening Devices.' : 'Opening Command Center.';
+    }
+
     const lowerText = text.toLowerCase().trim();
     if (lowerText === 'open engineering mode' || lowerText.includes('open engineering mode')) {
       setIsEngineeringMode(true);
@@ -1070,6 +1081,7 @@ export default function App() {
             onSend={handleSendMessage} 
             systemState={systemState}
             coreStatus={coreStatus}
+            onOpenMissionCenter={() => setMissionOpen(true)}
             setSystemState={setSystemState}
             setView={setCurrentView}
             currentView={currentView}
@@ -1284,6 +1296,12 @@ export default function App() {
 
       <HolographicCursor handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession} />
       <DeviceNetwork visible={currentView === 'devices'} />
+      <MissionCenter
+        open={missionOpen}
+        onOpen={() => setMissionOpen(true)}
+        onClose={() => setMissionOpen(false)}
+        onDevices={() => { setMissionOpen(false); setCurrentView('devices'); }}
+      />
 
       <ViewModal 
         currentView={currentView} 
