@@ -4,6 +4,9 @@ import { LocalTimers } from './LocalTimers';
 import { DecisionJournal } from './DecisionJournal';
 import { SchedulerInbox } from './SchedulerInbox';
 import { PromptTemplates } from './PromptTemplates';
+import { DailyBrief } from './DailyBrief';
+import { SourceCollections } from './SourceCollections';
+import { TextUtility } from './TextUtility';
 import {
   completeReminder, createReminder, describeBriefing, dueReminders, parseBriefing, parseLocalTime,
   readReminders, snoozeReminder, writeReminders, REMINDER_KEY,
@@ -17,10 +20,10 @@ const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { da
 const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
   ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
 
-export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onTemplate, section }: {
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
   reminderDraft: (ReminderProposal & { request: string }) | null;
-  onTemplate: (text: string) => void;
+  onUseDraft: (text: string) => void;
   section: string | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -191,9 +194,12 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
         </section>
         <div className="grid min-w-0 content-start gap-5">
           <div id="mission-jump-inbox" tabIndex={-1}><SchedulerInbox open={open} /></div>
+          <div id="mission-jump-daily" tabIndex={-1}><DailyBrief /></div>
           <div id="mission-jump-timers" tabIndex={-1}><LocalTimers now={now} /></div>
-          <div id="mission-jump-templates" tabIndex={-1}><PromptTemplates onUse={onTemplate} /></div>
+          <div id="mission-jump-templates" tabIndex={-1}><PromptTemplates onUse={onUseDraft} /></div>
           <div id="mission-jump-decisions" tabIndex={-1}><DecisionJournal /></div>
+          <TextUtility onUse={onUseDraft} />
+          <SourceCollections />
           <section id="mission-jump-briefing" tabIndex={-1} aria-labelledby="mission-traffic" className="rounded-xl border border-slate-700 p-4">
             <h3 id="mission-traffic" className="mb-2 flex items-center gap-2 text-base font-semibold"><Radio size={17} className="text-cyan-300" /> Admission Pitara</h3>
             <p className="mb-3 text-sm text-slate-300">Import an aggregate report to read or hear a briefing. This does not connect to a live feed or upload your file.</p>

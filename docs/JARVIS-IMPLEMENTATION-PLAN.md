@@ -132,3 +132,9 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 - **#49:** Reusable prompts can be created, edited, previewed, removed and loaded into the composer in the current browser. Loading preserves line breaks and appends to an existing draft; only you can send it.
 - **#81, #85, #88 (command palette):** Ctrl/Cmd+K or the command-palette button opens a searchable list of approved navigation actions. Pin actions locally and use the keyboard to open a tool. The palette never runs model commands or external effects.
 - **Phone G0:** A test-only fake provider exercises owner-verification status, one-time approval, quiet-time and pause checks, duplicate suppression and redacted simulated receipts. It has no network or API route and cannot place any call. G1–G3 still require a verified owner destination, a configured provider, and an approved real test.
+
+## Daily brief and local research tools
+
+- **#13–14 (local, on demand):** Open Daily Briefing in Command Center or enter `/daily-brief`. Brief Me reads due and upcoming browser reminders and decision revisit dates. Wrap Up Today also shows one-off reminders marked done, items to carry forward and tomorrow’s plans. The snapshot shows when it was collected and which local source was unavailable, if any. Calendar, task integration, automatic morning/night runs and audible delivery remain open.
+- **#39:** Save HTTP(S) links with titles and notes in browser-local project collections. Filtering does not query the internet or send the URL for indexing. Project labels organize saved sources; they are not access-control or tenant boundaries.
+- **#46 (formatting slice):** Paste text deliberately, preview local spacing and list cleanup, then copy the result or put it in the composer without sending. The tool does not auto-read the clipboard, retain the text after the app is closed, or summarize/translate yet.

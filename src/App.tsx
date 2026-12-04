@@ -434,6 +434,10 @@ export default function App() {
       return 'Review the reminder draft in Command Center.';
     }
 
+    if (!file && /^\/daily-brief$/i.test(text.trim())) {
+      openMission('daily');
+      return 'Opening Daily Briefing.';
+    }
     const missionIntent = file ? null : routeMissionIntent(text);
     if (missionIntent) {
       setSystemState('ONLINE');
@@ -1086,7 +1090,7 @@ export default function App() {
         open={missionOpen}
         reminderDraft={reminderDraft}
         section={missionSection}
-        onTemplate={text => {
+        onUseDraft={text => {
           setDraft(current => current.trim() ? current.trimEnd() + '\n\n' + text : text);
           setMissionOpen(false);
           requestAnimationFrame(() => document.getElementById('advis-command-draft')?.focus());
