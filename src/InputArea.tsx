@@ -169,7 +169,7 @@ export function InputArea({ onSend, systemState, coreStatus, setSystemState, set
         <div className="flex gap-4 text-[10px] font-mono tracking-widest items-center">
           <span role="status" className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
           <div className="flex items-center gap-2 border border-cyan-500/30 px-2 py-1 rounded bg-black/40">
-             {systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">READY</span></>}
+             {systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">INPUT READY</span></>}
              {systemState === 'LISTENING' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(0,255,255,0.8)] animate-pulse"></div><span className="text-cyan-400 font-bold">LISTENING...</span></>}
              {systemState === 'THINKING' && <><div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce"></div><span className="text-orange-400">PROCESSING...</span></>}
              {systemState === 'SEARCHING' && <><div className="w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.8)] animate-pulse"></div><span className="text-blue-400 font-bold">SEARCHING...</span></>}

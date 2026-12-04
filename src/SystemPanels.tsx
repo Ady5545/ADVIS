@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { WeatherWidget } from './WeatherWidget';
 import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
@@ -143,7 +142,7 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
                 <span className="text-cyan-400">{memUsage === null ? 'UNAVAILABLE' : memUsage + '%'}</span>
               </div>
               {memUsage !== null && <div className="h-1.5 bg-cyan-950/50 rounded-full overflow-hidden border border-cyan-500/20">
-                <motion.div className="h-full bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.8)]" animate={{ width: `${memUsage}%` }} transition={{ duration: 0.8, ease: "easeOut" }} />
+                <div className="h-full bg-cyan-400 transition-[width] motion-reduce:transition-none" style={{ width: `${memUsage}%` }} />
               </div>}
             </div>
             

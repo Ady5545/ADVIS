@@ -464,7 +464,7 @@ export default function App() {
       localStorage.setItem(conversationKey, conversationId);
     }
     setCurrentConversationId(conversationId);
-    setMessages([{ role: 'assistant', content: 'Online. A fresh conversation is ready; your saved memory and project context remain available.', timestamp: Date.now() }]);
+    setMessages([{ role: 'assistant', content: 'What can I help you with?', timestamp: Date.now() }]);
 
     // Fast cinematic initial boot sequence (~1000ms)
     const bootTimer = setTimeout(() => {
