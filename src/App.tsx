@@ -61,8 +61,8 @@ export interface ChatMessage {
 
 import { LearningSession } from './LearnEngine/LearnTypes';
 import { buildChemistryLesson } from './LearnEngine/LessonBuilder';
-import { LearnWorkspace } from './LearnEngine/LearnWorkspace';
-import { ChemistryVisuals } from './LearnEngine/ChemistryVisuals';
+const LearnWorkspace = React.lazy(() => import('./LearnEngine/LearnWorkspace').then(({ LearnWorkspace }) => ({ default: LearnWorkspace })));
+const ChemistryVisuals = React.lazy(() => import('./LearnEngine/ChemistryVisuals').then(({ ChemistryVisuals }) => ({ default: ChemistryVisuals })));
 
 import { HolographicCursor } from './HolographicCursor';
 
@@ -969,11 +969,13 @@ export default function App() {
         
         {/* Learn Engine Layer */}
         {activeLearningSession && (
-          <LearnWorkspace 
-             session={activeLearningSession} 
-             onClose={() => setActiveLearningSession(null)} 
-             onUpdateSession={setActiveLearningSession} 
-          />
+          <React.Suspense fallback={<div role="status" className="absolute left-4 top-4 z-40 text-sm text-cyan-200">Opening lesson…</div>}>
+            <LearnWorkspace
+              session={activeLearningSession}
+              onClose={() => setActiveLearningSession(null)}
+              onUpdateSession={setActiveLearningSession}
+            />
+          </React.Suspense>
         )}
         
         {/* MediaPipe CV Tracking Adapter */}
