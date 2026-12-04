@@ -1,6 +1,7 @@
 export const PIN_KEY = 'advis.assistant.command-pins.v1';
 export const COMMANDS = [
   { id: 'center', label: 'Command Center', keywords: 'home dashboard overview' },
+  { id: 'guide', label: 'Jarvis Guide', keywords: 'walkthrough tutorial teach show steps pointer' },
   { id: 'devices', label: 'My devices', keywords: 'laptop desktop agent network' },
   { id: 'reminders', label: 'Reminders', keywords: 'todo snooze repeat' },
   { id: 'timers', label: 'Timers and stopwatch', keywords: 'countdown clock time' },

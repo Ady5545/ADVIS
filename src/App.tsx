@@ -13,6 +13,8 @@ import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
 import { useCoreStatus } from './useCoreStatus';
 import { MissionCenter } from './assistant/MissionCenter';
+import { parseLocalGuideIntent } from './assistant/jarvisGuideIntent';
+import type { GuideId } from './assistant/jarvisGuideModel';
 import { CommandPalette } from './assistant/CommandPalette';
 import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderProposal } from './assistant/missionModel';
 import { Background } from './Background';
@@ -111,13 +113,18 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   const [missionOpen, setMissionOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [missionSection, setMissionSection] = useState<string | null>(null);
+  const [guideRequest, setGuideRequest] = useState<{ id: GuideId | null } | null>(null);
+  function closeMission() {
+    setMissionOpen(false);
+    setGuideRequest(null);
+  }
   function openMission(section: string | null = null) {
     setMissionSection(section);
     setMissionOpen(true);
   }
   useEffect(() => {
     function openFromKeyboard(event: KeyboardEvent) {
-      if (!missionOpen && !event.defaultPrevented && !event.isComposing && (event.metaKey || event.ctrlKey)
+      if (!document.querySelector('dialog[open]') && !event.defaultPrevented && !event.isComposing && (event.metaKey || event.ctrlKey)
           && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setPaletteOpen(true);
@@ -125,7 +132,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     }
     window.addEventListener('keydown', openFromKeyboard);
     return () => window.removeEventListener('keydown', openFromKeyboard);
-  }, [missionOpen]);
+  }, []);
   const [recallDraft, setRecallDraft] = useState<{ wording: string } | null>(null);
   const [reminderDraft, setReminderDraft] = useState<(ReminderProposal & { request: string }) | null>(null);
   const [turnState, setSystemState] = useState<SystemState>('ONLINE');
@@ -412,6 +419,12 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     playback.stop();
     voice.stop();
     
+    const requestedGuide = file ? undefined : parseLocalGuideIntent(text);
+    if (requestedGuide !== undefined) {
+      setGuideRequest({ id: requestedGuide });
+      openMission('guide');
+      return 'Opening Jarvis Guide. You stay in control of the clicks.';
+    }
     if (!file && isReminderRequest(text)) {
       setReminderDraft({ ...proposeReminder(text, Date.now()), request: text.trim().slice(0, 240) });
       openMission('reminders');
@@ -1086,6 +1099,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         open={missionOpen}
         reminderDraft={reminderDraft}
         section={missionSection}
+        guideRequest={guideRequest}
         ownerPaired={ownerWorkspace.paired}
         recallDraft={recallDraft}
         pairingError={ownerWorkspace.error}
@@ -1093,12 +1107,12 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         layoutSettings={<WorkspaceLayoutSettings workspaceLabel={activeProjectId ? 'Active project' : 'Personal workspace'} {...workspaceLayout} />}
         onUseDraft={text => {
           setDraft(current => current.trim() ? current.trimEnd() + '\n\n' + text : text);
-          setMissionOpen(false);
+          closeMission();
           requestAnimationFrame(() => document.getElementById('advis-command-draft')?.focus());
         }}
         onOpen={() => openMission('reminders')}
-        onClose={() => setMissionOpen(false)}
-        onDevices={() => { setMissionOpen(false); setCurrentView('devices'); }}
+        onClose={closeMission}
+        onDevices={() => { closeMission(); setCurrentView('devices'); }}
       />
 
       <ViewModal 

@@ -1,5 +1,5 @@
 import { WorkspaceMemory } from './WorkspaceMemory';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
 import { Bell, Radio, Monitor, X } from 'lucide-react';
 import { LocalTimers } from './LocalTimers';
 import { DecisionJournal } from './DecisionJournal';
@@ -8,6 +8,9 @@ import { PromptTemplates } from './PromptTemplates';
 import { DailyBrief } from './DailyBrief';
 import { SourceCollections } from './SourceCollections';
 import { TextUtility } from './TextUtility';
+import { JarvisGuidePanel } from './JarvisGuidePanel';
+import { JarvisTargetPointer } from './JarvisTargetPointer';
+import { GUIDES, guideReducer, initialGuideState, type GuideAction, type GuideId } from './jarvisGuideModel';
 import {
   completeReminder, createReminder, describeBriefing, dueReminders, parseBriefing, parseLocalTime,
   readReminders, snoozeReminder, writeReminders, REMINDER_KEY,
@@ -21,11 +24,12 @@ const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { da
 const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
   ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
 
-export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, guideRequest, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
   reminderDraft: (ReminderProposal & { request: string }) | null;
   onUseDraft: (text: string) => void;
   section: string | null;
+  guideRequest: { id: GuideId | null } | null;
   ownerPaired: boolean;
   recallDraft: { wording: string } | null;
   pairingError?: string;
@@ -33,7 +37,30 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
   layoutSettings: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [guidance, guideDispatch] = useReducer(guideReducer, initialGuideState);
+  const currentGuideTarget = guidance.current && !guidance.paused
+    ? GUIDES[guidance.current].steps[guidance.index]?.target ?? null : null;
+  useEffect(() => {
+    if (!open) { guideDispatch({ type: 'stop' }); return; }
+    if (guideRequest?.id) guideDispatch({ type: 'start', id: guideRequest.id });
+  }, [open, guideRequest]);
+
+  function showGuideTarget(targetId: string) {
+    const root = dialog.current;
+    if (!root?.open) return false;
+    const matches = [...root.querySelectorAll<HTMLElement>('[data-advis-guide-target]')]
+      .filter(node => node.getAttribute('data-advis-guide-target') === targetId);
+    const target = matches.length === 1 ? matches[0] : null;
+    if (!target || !target.getClientRects().length || target.closest('[aria-hidden=true], [hidden], [inert]')) return false;
+    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    // Focus is the only interaction. Nothing can click or submit a target.
+    if (!target.matches(':disabled, [aria-disabled=true]')) target.focus({ preventScroll: true });
+    const bounds = target.getBoundingClientRect();
+    const center = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+    return center === target || !!(center && target.contains(center));
+  }
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
+  const voiceSource = useRef<'guide' | 'briefing' | null>(null);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [ready, setReady] = useState(false);
   const [reminderError, setReminderError] = useState('');
@@ -56,15 +83,40 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
   const [now, setNow] = useState(Date.now);
   const [brief, setBrief] = useState<Briefing | null>(null);
   const [briefError, setBriefError] = useState('');
-  const [speaking, setSpeaking] = useState(false);
+  const [speaking, setSpeaking] = useState<'guide' | 'briefing' | null>(null);
   const speechAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
   function stopSpeech() {
     if (!utterance.current) return;
     utterance.current = null;
+    voiceSource.current = null;
     window.speechSynthesis.cancel();
-    setSpeaking(false);
+    setSpeaking(null);
   }
+  function speak(source: 'guide' | 'briefing', words: string) {
+    if (!speechAvailable) return;
+    const wasReading = voiceSource.current === source;
+    stopSpeech();
+    if (wasReading) return;
+    const voice = new SpeechSynthesisUtterance(words);
+    voice.onend = voice.onerror = () => {
+      if (utterance.current !== voice) return;
+      utterance.current = null;
+      voiceSource.current = null;
+      setSpeaking(null);
+    };
+    utterance.current = voice;
+    voiceSource.current = source;
+    setSpeaking(source);
+    try { window.speechSynthesis.speak(voice); }
+    catch { stopSpeech(); }
+  }
+
+  function dispatchGuide(action: GuideAction) {
+    if (voiceSource.current === 'guide' && ['previous', 'next', 'pause', 'stop'].includes(action.type)) stopSpeech();
+    guideDispatch(action);
+  }
+
   useEffect(() => {
     const el = dialog.current;
     if (open && el && !el.open) el.showModal();
@@ -146,7 +198,12 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
       className="fixed right-3 top-16 z-30 flex items-center gap-2 rounded-lg border border-amber-300/50 bg-slate-950 px-3 py-2 text-sm text-amber-100">
       <Bell size={15} aria-hidden="true" /> {dueItems.length === 1 ? '1 reminder due' : dueItems.length + ' reminders due'}
     </button>}
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="mission-title"
+    <dialog ref={dialog} onClose={onClose} onCancel={event => {
+      if (guidance.current || guidance.queue.length) {
+        event.preventDefault();
+        dispatchGuide({ type: 'stop' });
+      }
+    }} aria-labelledby="mission-title"
       className="fixed m-auto max-h-[90dvh] w-[min(96vw,62rem)] max-w-none overflow-auto rounded-2xl border border-cyan-500/50 bg-slate-950 p-0 text-slate-100 shadow-2xl backdrop:bg-black/70">
       <div className="border-b border-cyan-800 bg-slate-950/95 px-4 py-4 sm:px-6">
         <div className="flex items-start justify-between gap-4">
@@ -157,6 +214,9 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
           <button type="button" aria-label="Close Command Center" onClick={onClose} className={control}><X size={18} /></button>
         </div>
       </div>
+      <JarvisGuidePanel state={guidance} dispatch={dispatchGuide} onShowTarget={showGuideTarget}
+        reading={speaking === 'guide'} onReadStep={speechAvailable ? text => speak('guide', text) : undefined} />
+      <JarvisTargetPointer rootRef={dialog} target={open ? currentGuideTarget : null} />
       <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2">
         <section id="mission-jump-reminders" tabIndex={-1} aria-labelledby="mission-reminders" className="min-w-0 rounded-xl border border-slate-700 p-4">
           <h3 id="mission-reminders" className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={17} className="text-cyan-300" /> Reminders</h3>
@@ -164,9 +224,9 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
           <form onSubmit={add} className="grid gap-2">
             {proposalNotice && <p role="status" className="rounded-lg border border-cyan-700 px-3 py-2 text-sm text-cyan-100">{proposalNotice}</p>}
             <label className="text-sm" htmlFor="mission-reminder-title">Reminder</label>
-            <input className={input} id="mission-reminder-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={140} placeholder="Check Admission Pitara" />
+            <input data-advis-guide-target="reminder-title" className={input} id="mission-reminder-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={140} placeholder="Check Admission Pitara" />
             <label className="text-sm" htmlFor="mission-reminder-time">When (device time)</label>
-            <input className={input} id="mission-reminder-time" type="datetime-local" value={due} onChange={e => setDue(e.target.value)} required />
+            <input data-advis-guide-target="reminder-time" className={input} id="mission-reminder-time" type="datetime-local" value={due} onChange={e => setDue(e.target.value)} required />
             <label className="text-sm" htmlFor="mission-reminder-repeat">Repeat</label>
             <select className={input} id="mission-reminder-repeat" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
               <option value="once">Does not repeat</option><option value="daily">Daily</option>
@@ -179,7 +239,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
             </>}
             {repeat !== 'once' && <p className="text-xs text-slate-300">After you mark an occurrence done, ADVIS schedules the next one using this device’s calendar. Missed occurrences don’t pile up.</p>}
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={control} disabled={!ready}>{request ? 'Confirm reminder' : 'Add reminder'}</button>
+              <button data-advis-guide-target="reminder-submit" type="submit" className={control} disabled={!ready}>{request ? 'Confirm reminder' : 'Add reminder'}</button>
               {request && <button type="button" className={control} onClick={() => { setTitle(''); setDue(''); setRepeat('once'); setRequest(''); setProposalNotice(''); setReminderError(''); }}>Discard draft</button>}
             </div>
           </form>
@@ -242,20 +302,15 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
               <p className="text-slate-300">{date(brief.windowStart)} to {date(brief.windowEnd)}</p>
               <p className="text-slate-300">Observed {date(brief.observedAt)} · Imported snapshot{summary.stale ? ' · Stale' : ''}</p>
               {summary.comparison && <p className="mt-2">{summary.comparison}</p>}
-              {speechAvailable && <button type="button" className={control + ' mt-3'} onClick={() => {
-                if (speaking) { stopSpeech(); return; }
-                const voice = new SpeechSynthesisUtterance(summary.spoken);
-                voice.onend = voice.onerror = () => { if (utterance.current === voice) { utterance.current = null; setSpeaking(false); } };
-                utterance.current = voice;
-                setSpeaking(true);
-                window.speechSynthesis.speak(voice);
-              }}>{speaking ? 'Stop briefing' : 'Read briefing aloud'}</button>}
+              {speechAvailable && <button type="button" className={control + ' mt-3'} onClick={() => speak('briefing', summary.spoken)}>
+                {speaking === 'briefing' ? 'Stop briefing' : 'Read briefing aloud'}
+              </button>}
             </div>}
           </section>
           <section aria-labelledby="mission-devices" className="rounded-xl border border-slate-700 p-4">
             <h3 id="mission-devices" className="mb-2 flex items-center gap-2 text-base font-semibold"><Monitor size={17} className="text-cyan-300" /> My devices</h3>
-            <p className="mb-3 text-sm text-slate-300">Open your private device list. A laptop needs the installed companion and permission to share its display.</p>
-            <button type="button" className={control} onClick={onDevices}>Open Devices</button>
+            <p data-advis-guide-target="devices-setup" tabIndex={-1} className="mb-3 text-sm text-slate-300">Open your private device list. A laptop needs the installed companion and permission to share its display.</p>
+            <button data-advis-guide-target="devices-open" type="button" className={control} onClick={onDevices}>Open Devices</button>
           </section>
         </div>
       </div>

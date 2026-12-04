@@ -97,14 +97,14 @@ export function SourceCollections() {
           onChange={event => setDraft({ ...draft, title: event.target.value })} />
       </label>
       <label className="grid min-w-0 gap-1 text-sm">Source URL
-        <input className={input} type="url" required maxLength={MAX_SOURCE_URL} value={draft.url}
+        <input data-advis-guide-target="source-url" className={input} type="url" required maxLength={MAX_SOURCE_URL} value={draft.url}
           onChange={event => setDraft({ ...draft, url: event.target.value })} />
       </label>
       <label className="grid min-w-0 gap-1 text-sm">Source notes (optional)
         <textarea className={input} maxLength={MAX_SOURCE_NOTES} rows={2} value={draft.notes}
           onChange={event => setDraft({ ...draft, notes: event.target.value })} />
       </label>
-      <button type="submit" className={control + ' justify-self-start'} disabled={!ready}>Save source</button>
+      <button data-advis-guide-target="source-save" type="submit" className={control + ' justify-self-start'} disabled={!ready}>Save source</button>
     </form>
     {feedback && <p role={feedback.error ? 'alert' : 'status'} className={'mt-3 text-sm ' + (feedback.error ? 'text-amber-200' : 'text-cyan-100')}>{feedback.message}</p>}
     {ready && rows.length === 0 && <p className="mt-4 text-sm text-slate-300">No sources saved.</p>}

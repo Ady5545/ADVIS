@@ -83,11 +83,11 @@ export function LocalTimers({ now }: { now: number }) {
     {storageUnavailable && <p role="status" className="mb-3 text-sm text-amber-200">Timer storage is unavailable. Changes last only until you reload.</p>}
     <form onSubmit={add} className="grid gap-2">
       <label htmlFor="local-timer-name" className="text-sm">Timer name</label>
-      <input id="local-timer-name" className={input} value={name} onChange={e => setName(e.target.value)}
+      <input data-advis-guide-target="timer-name" id="local-timer-name" className={input} value={name} onChange={e => setName(e.target.value)}
         maxLength={60} placeholder="Tea" required />
       <div className="grid grid-cols-2 gap-2">
         <label className="grid min-w-0 gap-1 text-sm">Minutes
-          <input className={input} type="number" inputMode="numeric" min={0} max={1440} step={1}
+          <input data-advis-guide-target="timer-duration" className={input} type="number" inputMode="numeric" min={0} max={1440} step={1}
             value={minutes} onChange={e => setMinutes(e.target.value)} />
         </label>
         <label className="grid min-w-0 gap-1 text-sm">Seconds
@@ -95,7 +95,7 @@ export function LocalTimers({ now }: { now: number }) {
             value={seconds} onChange={e => setSeconds(e.target.value)} />
         </label>
       </div>
-      <button className={control} type="submit">Start timer</button>
+      <button data-advis-guide-target="timer-start" className={control} type="submit">Start timer</button>
     </form>
     {error && <p role="alert" className="mt-2 text-sm text-amber-200">{error}</p>}
     <p role="status" className={expired > 0 ? 'mt-3 text-sm text-amber-200' : 'sr-only'}>

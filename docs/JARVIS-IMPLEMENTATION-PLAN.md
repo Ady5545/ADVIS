@@ -299,3 +299,11 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 - Private and Guest open a temporary scratchpad that does not mount the owner app or call the model, memory, or device APIs. It is not a full private AI conversation or a replacement for a separate browser profile on a shared device. Remote owner pairing and cross-device memory sync remain open. No production data or real paired laptop was used in verification.
 
 The added Devices work follows [Devices and attended screen sharing](./ATTENDED-DEVICE-SESSIONS.md). It does not complete the rest of Batch 6.
+
+## Jarvis Guide: hands-on walkthroughs
+
+Open **Jarvis Guide** in Command Center, use its command-palette entry, or type `/guide`, `/guide reminder`, `/guide timer`, `/guide sources`, or `/guide devices`. It has four local starter walkthroughs for reminders, timers, source collections, and finding the trusted device list.
+
+**Show me** scrolls and points to the registered control inside ADVIS. You still enter the information and press the actual action button. Next and Finish advance the walkthrough, not the action. The tray shows the current step, the next step, and queued walkthroughs. Where browser speech is available, Read step narrates the current instructions only when pressed. Pause hides the pointer; Stop or Escape clears the queue. Closing Command Center also clears the guide. No model, screen-sharing permission, history access, or credentials are needed.
+
+This release does not capture your screen, guide you through other apps, operate the mouse, or auto-send anything. The external desktop and real phone pathways in the roadmap remain separate.
