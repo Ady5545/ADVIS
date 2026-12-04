@@ -34,6 +34,30 @@ Keep one worker per data file; inbox data defaults to `.data/private-scheduler.j
 
 Open **Research Desk** in Command Center or enter `/research gyroscopes` to prepare a topic. Search sends the submitted topic to the selected public Wikipedia edition and returns linked excerpts. It is not a general web search or an AI-written answer, and ADVIS does not save the lookup. In the paired owner workspace, open a project under **Workspace memory → Find in this project** to look up active, non-conflicting browser-local entries. That search never contacts Wikipedia or a model. See the [Dot capability implementation plan](docs/DOT-CAPABILITY-IMPLEMENTATION-PLAN.md).
 
+## Local Intelligence Desk
+
+The paired owner tab can use a downloaded **Ollama** text model without a model API key. Run Ollama and ADVIS on the same computer, build ADVIS, then run `npm run start:private` and open the terminal's one-time owner setup link. Ollama must use its standard local endpoint, `127.0.0.1:11434`. See the [Ollama setup guide](https://docs.ollama.com/quickstart) for installation and downloading a model suitable for your hardware.
+
+Open **Command Center → Intelligence Desk → Check local models**, then select a model. The check lists installed local models; ADVIS verifies text-completion support again before each generation. It does not download a model. Cloud names and remote model metadata are rejected, redirects are disabled, and these requests never fall back to the existing hosted model. No prompt or file content is sent during a connection check.
+
+The command palette also finds **Intelligence Desk**. These commands prepare editable inputs; they do not start generation:
+
+| Command | Workflow |
+| --- | --- |
+| `/ask Explain how a gyroscope works` | A single-turn local answer, with English, Hindi or Hinglish and a tone choice |
+| `/write Draft a project update` | A proposed draft, optional original-text comparison, and a separate editable title/body |
+| `/files Summarize this file` | Explicit text-file selection, excerpt preview, and an answer with source references |
+
+In **Write**, choose **Use this draft in editor** after reviewing a proposal. Generating a new proposal never replaces the reviewed editor. Copy or download the reviewed draft when ready; this workflow does not send messages or overwrite source files. The editor also works without a model connection.
+
+In **Read a file**, choose a UTF-8 `.txt`, `.md`, or `.csv` file up to 128 KiB, 100,000 decoded characters and 4,000 physical lines. Individual lines must fit within 1,800 characters. ADVIS preserves the source text and line references. CSV is treated as text; formulas and spreadsheet calculations are not executed. PDF, DOCX and XLSX parsing remain planned.
+
+**Preview matching excerpts** runs entirely in the browser. Only the reviewed selection (at most eight excerpts and 12,000 characters), its source labels, and the question go to the local model when you press **Answer from these excerpts**. Partial coverage is labeled. File answers must return known source identifiers and quotes that occur exactly in the selected excerpts; invalid references fail instead of being displayed as a valid answer. Quote matching is not a factual-entailment check: review whether the quoted evidence supports the generated claim.
+
+The desk keeps work only in the current tab's memory. Closing or collapsing it stops pending requests; reopening retains your inputs and reviewed draft. Reloading, locking, or **Clear desk** clears that work. Copy or download anything you want to keep. This workflow adds no history or automatic memory saving, no tool execution and no live web research. The hosted browser and guest/private scratchpads cannot use the local model route. The existing Android and hosted-model contracts remain separate; the console labels their indicator **Hosted model** to distinguish it from Intelligence Desk.
+
+The automated tests exercise model contracts and the real local HTTP authorization path with synthetic upstream responses. They do not establish real model quality, Hindi/Hinglish proficiency, latency or hardware compatibility. A downloaded model needs a live run on the owner's computer before those can be claimed.
+
 ## Deploy the mobile Core endpoint
 
 A `render.yaml` Blueprint is included for a Node web service. Import this repository into Render and supply both secrets in the service's environment settings:

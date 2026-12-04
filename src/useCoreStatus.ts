@@ -4,8 +4,8 @@ export type CoreStatus = 'checking' | 'configured' | 'not_configured' | 'unreach
 
 export const coreStatusText: Record<CoreStatus, string> = {
   checking: 'Checking Core',
-  configured: 'Model configured',
-  not_configured: 'Model not configured',
+  configured: 'Hosted model configured',
+  not_configured: 'Hosted model not configured',
   unreachable: 'Core unavailable',
 };
 

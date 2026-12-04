@@ -14,6 +14,7 @@ import { SystemPanels } from './SystemPanels';
 import { useCoreStatus } from './useCoreStatus';
 import { MissionCenter } from './assistant/MissionCenter';
 import { parseResearchIntent } from './assistant/researchDeskModel';
+import { parseIntelligenceIntent, type IntelligenceDraft } from './assistant/intelligenceDeskModel';
 import { parseLocalGuideIntent } from './assistant/jarvisGuideIntent';
 import type { GuideId } from './assistant/jarvisGuideModel';
 import { CommandPalette } from './assistant/CommandPalette';
@@ -116,11 +117,13 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [missionSection, setMissionSection] = useState<string | null>(null);
   const [researchDraft, setResearchDraft] = useState<{ query: string } | null>(null);
+  const [intelligenceDraft, setIntelligenceDraft] = useState<IntelligenceDraft | null>(null);
   const [guideRequest, setGuideRequest] = useState<{ id: GuideId | null } | null>(null);
   function closeMission() {
     setMissionOpen(false);
     setGuideRequest(null);
     setResearchDraft(null);
+    setIntelligenceDraft(null);
   }
   function openMission(section: string | null = null) {
     setMissionSection(section);
@@ -426,6 +429,12 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     playback.stop();
     voice.stop();
     
+    const intelligence = file ? null : parseIntelligenceIntent(text);
+    if (intelligence !== null) {
+      setIntelligenceDraft(intelligence);
+      openMission('intelligence');
+      return 'Review your request in Intelligence Desk, then run it with your local model.';
+    }
     const research = file ? null : parseResearchIntent(text);
     if (research !== null) {
       setResearchDraft({ query: research });
@@ -1129,6 +1138,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         section={missionSection}
         guideRequest={guideRequest}
         researchDraft={researchDraft}
+        intelligenceDraft={intelligenceDraft}
         ownerPaired={ownerWorkspace.paired}
         recallDraft={recallDraft}
         pairingError={ownerWorkspace.error}

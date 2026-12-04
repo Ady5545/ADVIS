@@ -8,6 +8,8 @@ import { PromptTemplates } from './PromptTemplates';
 import { CalendarPreview } from './CalendarPreview';
 import { DailyBrief } from './DailyBrief';
 import { ResearchDesk } from './ResearchDesk';
+import { IntelligenceDesk } from './IntelligenceDesk';
+import type { IntelligenceDraft } from './intelligenceDeskModel';
 import { SourceCollections } from './SourceCollections';
 import { TextUtility } from './TextUtility';
 import { JarvisGuidePanel } from './JarvisGuidePanel';
@@ -26,13 +28,14 @@ const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { da
 const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
   ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
 
-export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, guideRequest, researchDraft, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, guideRequest, researchDraft, intelligenceDraft, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
   reminderDraft: (ReminderProposal & { request: string }) | null;
   onUseDraft: (text: string) => void;
   section: string | null;
   guideRequest: { id: GuideId | null } | null;
   researchDraft: { query: string } | null;
+  intelligenceDraft: IntelligenceDraft | null;
   ownerPaired: boolean;
   recallDraft: { wording: string } | null;
   pairingError?: string;
@@ -217,7 +220,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="mission-title" className="m-0 text-2xl font-semibold tracking-tight text-cyan-100">Command Center</h2>
-            <p className="mt-1 text-sm text-slate-300">Your schedule, briefings, timers and enrolled devices.</p>
+            <p className="mt-1 text-sm text-slate-300">Local intelligence, research and your everyday tools.</p>
           </div>
           <button type="button" aria-label="Close Command Center" onClick={onClose} className={control}><X size={18} /></button>
         </div>
@@ -225,6 +228,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
       <JarvisGuidePanel state={guidance} dispatch={dispatchGuide} onShowTarget={showGuideTarget}
         reading={speaking === 'guide'} onReadStep={speechAvailable ? text => speak('guide', text) : undefined} />
       <JarvisTargetPointer rootRef={dialog} target={open ? currentGuideTarget : null} />
+      <IntelligenceDesk open={open} ownerPaired={ownerPaired} requested={section === 'intelligence'} draft={intelligenceDraft} />
       <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2">
         <section id="mission-jump-reminders" tabIndex={-1} aria-labelledby="mission-reminders" className="min-w-0 rounded-xl border border-slate-700 p-4">
           <h3 id="mission-reminders" className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={17} className="text-cyan-300" /> Reminders</h3>

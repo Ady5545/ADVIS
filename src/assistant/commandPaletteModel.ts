@@ -9,6 +9,7 @@ export const COMMANDS = [
   { id: 'daily', label: 'Daily briefing', keywords: 'morning nightly wrap up offline brief' },
   { id: 'calendar', label: 'Calendar & Connections', keywords: 'appointments agenda conflicts import ics' },
   { id: 'research', label: 'Research Desk', keywords: 'wikipedia public sources encyclopedia lookup' },
+  { id: 'intelligence', label: 'Intelligence Desk', keywords: 'local model ollama answer ask write draft file text csv sources' },
   { id: 'templates', label: 'Prompt templates', keywords: 'saved reusable instructions' },
   { id: 'decisions', label: 'Decision journal', keywords: 'notes history reasons' },
   { id: 'briefing', label: 'Admission Pitara briefing', keywords: 'traffic analytics report' },
