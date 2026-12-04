@@ -54,3 +54,8 @@ panel-visibility preference, now applied to the clock and weather. Quiet layout
 shows the clock as text. Model, microphone, battery and browser diagnostics
 remain in System Status. The main-screen widgets add no background weather
 requests or microphone access; the forecast still needs explicit location consent.
+
+Hovering over the main weather instrument on desktop opens a three-day outlook
+without taking keyboard focus or requesting location. Move into the outlook to
+keep it open, or dismiss it by moving away or pressing Escape. Click, touch,
+and keyboard activation still open the full weather details and location controls.

@@ -90,7 +90,7 @@ function DayDetails({ day }: { day: WeatherDay }) {
   </>;
 }
 
-type WeatherPeek = { day: WeatherDay; left: number; top: number; width: number; still: boolean };
+type WeatherPeek = { day: WeatherDay | null; anchor: HTMLButtonElement; still: boolean };
 
 export function WeatherExpansion({ compact = false, instrument = false }: { compact?: boolean; instrument?: boolean }) {
   const state = useLocalWeather();
@@ -102,6 +102,7 @@ export function WeatherExpansion({ compact = false, instrument = false }: { comp
   const animation = useRef<Animation | null>(null);
   const closing = useRef(false);
   const peekTimer = useRef<number | undefined>(undefined);
+  const peekPanel = useRef<HTMLDivElement>(null);
   const [peek, setPeek] = useState<WeatherPeek | null>(null);
   const [view, setView] = useState<{ date: string | null } | null>(null);
 
@@ -119,32 +120,55 @@ export function WeatherExpansion({ compact = false, instrument = false }: { comp
     window.clearTimeout(peekTimer.current);
     setPeek(null);
   }
-  function hoverDay(day: WeatherDay, event: PointerEvent<HTMLButtonElement>) {
+  function hoverWeather(day: WeatherDay | null, event: PointerEvent<HTMLButtonElement>) {
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
     if (event.pointerType !== 'mouse' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches || view) return;
     const anchor = event.currentTarget;
     window.clearTimeout(peekTimer.current);
+    if (peek?.anchor === anchor) return;
     peekTimer.current = window.setTimeout(() => {
-      if (!anchor.isConnected) return;
-      const width = Math.min(246, window.innerWidth - 20);
-      const pos = anchoredPreview(anchor.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, { width, height: 140 });
-      setPeek({ day, ...pos, width, still: quietMotion(anchor) });
-    }, 320);
+      if (!anchor.isConnected || !anchor.matches(':hover') || document.querySelector('dialog[open]')) return;
+      setPeek({ day, anchor, still: quietMotion(anchor) });
+    }, day ? 320 : 200);
   }
   function leavePeek() {
     window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeek(null), 180);
+    if (peekPanel.current?.contains(document.activeElement)) return;
+    peekTimer.current = window.setTimeout(() => setPeek(null), 220);
   }
+  useLayoutEffect(() => {
+    const panel = peekPanel.current;
+    if (!peek || !panel) return;
+    const place = () => {
+      const pos = anchoredPreview(peek.anchor.getBoundingClientRect(),
+        { width: window.innerWidth, height: window.innerHeight },
+        { width: panel.offsetWidth, height: panel.offsetHeight });
+      panel.style.left = pos.left + 'px';
+      panel.style.top = pos.top + 'px';
+    };
+    place();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
+    observer?.observe(panel);
+    return () => observer?.disconnect();
+  }, [peek]);
   useEffect(() => {
     if (!peek) return;
-    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') clearPeek(); };
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (peekPanel.current?.contains(document.activeElement)) peek.anchor.focus({ preventScroll: true });
+      clearPeek();
+    };
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && peekPanel.current?.contains(event.target)) return;
+      clearPeek();
+    };
     window.addEventListener('keydown', dismiss);
     window.addEventListener('resize', clearPeek);
-    window.addEventListener('scroll', clearPeek, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('keydown', dismiss);
       window.removeEventListener('resize', clearPeek);
-      window.removeEventListener('scroll', clearPeek, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [peek]);
   useEffect(() => () => { window.clearTimeout(peekTimer.current); animation.current?.cancel(); }, []);
@@ -202,7 +226,10 @@ export function WeatherExpansion({ compact = false, instrument = false }: { comp
 
   return <div className="advis-weather" data-weather-instrument={instrument || undefined}>
     <button type="button" aria-haspopup="dialog" aria-controls={id + '-dialog'}
-      aria-label="Open local weather" className="advis-weather-open" onClick={event => openDetails(null, event.currentTarget)}>
+      aria-label="Open local weather" className="advis-weather-open"
+      onPointerOver={instrument ? event => hoverWeather(null, event) : undefined}
+      onPointerLeave={instrument ? leavePeek : undefined}
+      onClick={event => openDetails(null, event.currentTarget)}>
       <SummaryIcon size={25} aria-hidden="true" />
       <span>{current ? <strong>{degrees(current.temperature)}</strong> : <strong>{instrument ? 'Weather' : 'Local weather'}</strong>}
         <small>{current ? summary : pending ? 'Loading weather…' : instrument ? 'View forecast' : 'View conditions and forecast'}</small></span>
@@ -214,7 +241,7 @@ export function WeatherExpansion({ compact = false, instrument = false }: { comp
         return <li key={instrument ? dayLabel : day?.date ?? dayLabel}><button type="button" aria-haspopup="dialog" aria-controls={id + '-dialog'}
           aria-label={day ? 'Open weather for ' + (instrument ? dayLabel + ', ' : '')
             + longDay.format(fromDay(day.date)) + ', ' + label : 'Load local forecast for ' + dayLabel}
-          onPointerOver={day ? event => hoverDay(day, event) : undefined} onPointerLeave={leavePeek}
+          onPointerOver={day ? event => hoverWeather(day, event) : undefined} onPointerLeave={leavePeek}
           onClick={event => openDetails(day?.date ?? null, event.currentTarget)}>
           {day ? <time dateTime={day.date}>{dayLabel}</time> : <span>{dayLabel}</span>}
           <Icon size={15} aria-hidden="true" />
@@ -224,11 +251,32 @@ export function WeatherExpansion({ compact = false, instrument = false }: { comp
     </ul>}
     {!compact && current?.wind != null && <p className="advis-weather-muted">{Math.round(current.wind)} km/h wind</p>}
 
-    {peek && createPortal(<div className="advis-weather-peek" aria-hidden="true" data-weather-still={peek.still || undefined}
+    {peek && createPortal(<div ref={peekPanel}
+      className={`advis-weather-peek${peek.day ? '' : ' advis-weather-outlook'}`}
+      role={peek.day ? undefined : 'region'} aria-label={peek.day ? undefined : 'Weather outlook'}
+      aria-hidden={peek.day ? true : undefined} data-weather-still={peek.still || undefined}
       onPointerEnter={() => window.clearTimeout(peekTimer.current)} onPointerLeave={leavePeek}
-      style={{ left: peek.left, top: peek.top, width: peek.width }}>
-      <p className="advis-weather-peek-heading">{longDay.format(fromDay(peek.day.date))}</p>
-      <DayDetails day={peek.day} />
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) clearPeek();
+      }}>
+      {peek.day ? <>
+        <p className="advis-weather-peek-heading">{longDay.format(fromDay(peek.day.date))}</p>
+        <DayDetails day={peek.day} />
+      </> : <>
+        <p className="advis-weather-peek-heading">Local weather</p>
+        {current ? <p className="advis-weather-condition">
+          <SummaryIcon size={22} aria-hidden="true" /><strong>{degrees(current.temperature)}</strong> {summary}
+        </p> : <p className="advis-weather-muted">No local forecast loaded yet.</p>}
+        <ul className="advis-weather-outlook-days" aria-label="Three-day outlook">
+          {forecastCards.map(({ day, label }) => <li key={label}>
+            <strong>{label}</strong>
+            {day ? <DayDetails day={day} /> : <span className="advis-weather-muted">Not loaded</span>}
+          </li>)}
+        </ul>
+        <button type="button" className="advis-weather-outlook-action" onClick={() => openDetails(null, peek.anchor)}>
+          {state.snapshot ? 'Open full forecast' : 'Open location options'} <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </>}
     </div>, document.body)}
 
     <dialog id={id + '-dialog'} ref={dialog} className="advis-weather-dialog" aria-labelledby={id + '-title'}
