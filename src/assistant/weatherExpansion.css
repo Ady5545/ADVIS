@@ -92,9 +92,10 @@
   gap: 6px;
   padding: 13px;
   border: 1px solid #31585f;
-  border-radius: 10px;
+  border-radius: var(--advis-inner-radius, 14px);
   color: #e9f7fb;
-  background: #102128;
+  /* This hover preview is portaled to body and deliberately stays solid. */
+  background: #0d1a20;
   box-shadow: 0 12px 32px rgb(0 0 0 / 38%);
   animation: advis-weather-peek-in 150ms cubic-bezier(.23,1,.32,1) both;
 }

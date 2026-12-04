@@ -965,7 +965,7 @@ export function DeviceNetwork({ visible = false, onClose }: { visible?: boolean;
   ) : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#050a0bde] flex items-center justify-center p-2.5 sm:p-5 pointer-events-auto">
+    <div className="advis-device-scrim fixed inset-0 z-50 bg-[#050a0bde] flex items-center justify-center p-2.5 sm:p-5 pointer-events-auto">
       <div ref={deckSheetRef} role="dialog" aria-modal="true" aria-labelledby="advis-devices-title" tabIndex={-1}
         onKeyDown={event => handleWorkspaceSheetKey(event, onClose, Boolean(remoteStream || remoteSessionRequest || incoming || activeSessionRef.current))}
         data-advis-motion-panel="workspace" data-advis-surface="devices"

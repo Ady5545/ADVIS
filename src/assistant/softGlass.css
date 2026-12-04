@@ -1,0 +1,198 @@
+/* The original dark canopy, with material reserved for surfaces that actually float. */
+.advis-shell,
+.advis-scratchpad {
+  --advis-radius: 22px;
+  --advis-control-radius: 11px;
+  --advis-inner-radius: 14px;
+  --advis-hairline: #284348;
+  --advis-glass-base: #0d1a20;
+  --advis-glass-tint: rgb(10 22 28 / 84%);
+  --advis-float-shadow: 0 18px 45px rgb(0 0 0 / 46%);
+}
+
+.advis-shell[data-advis-quiet="false"],
+.advis-scratchpad:not([data-advis-quiet="true"]) {
+  --advis-ground: #040b0f;
+  --advis-panel: #0d1a20;
+  --advis-raised: #14252d;
+  --advis-rule: #34525a;
+  --advis-ink: #eafafc;
+  --advis-muted: #b4cdd1;
+  --advis-accent: color-mix(in srgb, var(--primary) 64%, #d3fcff);
+  --advis-signal: color-mix(in srgb, var(--primary) 13%, #0e2228);
+}
+
+.advis-shell {
+  scrollbar-color: var(--advis-rule) transparent;
+  caret-color: var(--advis-accent);
+}
+
+.advis-shell .advis-flight-header { border-bottom-color: var(--advis-hairline); }
+.advis-shell .advis-flight-title { grid-column: 2; }
+/* Model status is already readable in the command dock and in diagnostics. */
+.advis-shell .advis-flight-header .advis-flight-model { display: none; }
+
+/* The open navigation and telemetry use one left rail, not card-in-card framing. */
+.advis-shell[data-advis-quiet="false"] .advis-desktop-rail,
+.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-telemetry {
+  border-top-color: var(--advis-hairline);
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-system-tile {
+  border: 0;
+  border-bottom: 1px solid var(--advis-hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-nav-item[aria-current="page"] {
+  box-shadow: inset 2px 0 var(--advis-accent);
+}
+
+/* Stage stays spatial: the original hex canopy replaces the extra rectangular grid. */
+.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage {
+  background: radial-gradient(ellipse at 50% 54%, rgb(11 88 101 / 12%), transparent 68%);
+  border-color: color-mix(in srgb, var(--advis-accent) 14%, transparent);
+  box-shadow: none;
+  border-radius: var(--advis-radius);
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage::before,
+.advis-shell[data-advis-quiet="false"] .advis-aperture {
+  display: none;
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-flight-floor { opacity: .65; }
+
+.advis-shell[data-advis-quiet="false"] .advis-conversation {
+  background: rgb(9 19 24 / 72%);
+  border-color: var(--advis-hairline);
+  box-shadow: none;
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-conversation-header {
+  border-bottom-color: var(--advis-hairline);
+  background: transparent;
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button:hover,
+.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button:focus-visible {
+  background: var(--advis-raised);
+  border-color: var(--advis-rule);
+}
+
+.advis-shell .advis-flight-missions button svg:last-child { margin-inline-start: auto; }
+
+.advis-shell :is(.advis-sheet, .advis-weather-dialog, .advis-conversation, .advis-voice-options),
+.advis-scratchpad .advis-ephemeral-sheet {
+  border-radius: var(--advis-radius);
+}
+
+.advis-shell :is(.advis-compose-field, .advis-turn-body, .advis-workspace-card, .advis-workspace-empty,
+  .advis-device-selection, .advis-mission-section) {
+  border-radius: var(--advis-inner-radius);
+}
+
+.advis-shell :is(.advis-nav-item, .advis-icon-button, .advis-command-actions button, .advis-flight-deck .advis-flight-missions button,
+  .advis-workspace-row, .advis-workspace-button, .advis-workspace-swatch, .advis-workspace-switch, .advis-device-selection-toggle,
+  .advis-mission-nav-item, .advis-weather-open, .advis-weather-close, .advis-weather-actions button, .advis-weather-days button) {
+  border-radius: var(--advis-control-radius);
+}
+
+.advis-shell .advis-voice-options {
+  /* The nested settings popover remains opaque above the frosted dock. */
+  background: var(--advis-glass-base);
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-sheet-header {
+  border-bottom-color: var(--advis-hairline);
+  background: transparent;
+}
+
+.advis-shell[data-advis-quiet="false"] .advis-workspace-heading { box-shadow: none; }
+
+/* Settings is a single surface: reserve its only framed inset for riskier actions. */
+.advis-shell[data-advis-quiet="false"] .advis-workspace-setting-group:not(.advis-workspace-danger) {
+  padding-inline: 7px;
+  border-width: 0 0 1px;
+  border-color: var(--advis-hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.advis-shell[data-advis-quiet="false"] .advis-workspace-setting {
+  padding-block: 8px;
+}
+.advis-shell[data-advis-quiet="false"] .advis-workspace-setting + .advis-workspace-setting {
+  border-top-color: var(--advis-hairline);
+}
+
+.advis-shell[data-advis-quiet="false"] :is(.advis-workspace-scrim, .advis-device-scrim),
+.advis-shell[data-advis-quiet="false"] :is(.advis-sheet, .advis-weather-dialog)::backdrop {
+  background: rgb(0 7 10 / 52%);
+}
+
+/* Solid first. Opt in to one foreground sampling layer only on supported browsers. */
+.advis-shell :is(.advis-composer, .advis-sheet, .advis-weather-dialog) {
+  background: var(--advis-glass-base);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--advis-float-shadow);
+}
+
+.advis-shell .advis-composer {
+  border-radius: var(--advis-radius);
+  border-color: color-mix(in srgb, var(--advis-accent) 25%, var(--advis-rule));
+}
+
+.advis-shell .advis-compose-field { background: var(--advis-ground); }
+
+.advis-shell[data-advis-quiet="true"] {
+  --advis-glass-base: #101a24;
+  --advis-float-shadow: 0 12px 36px rgb(0 0 0 / 40%);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .advis-shell[data-advis-quiet="false"] :is(.advis-composer, .advis-sheet, .advis-weather-dialog) {
+      background: var(--advis-glass-tint);
+      -webkit-backdrop-filter: blur(13px) saturate(112%);
+      backdrop-filter: blur(13px) saturate(112%);
+    }
+
+    .advis-shell:has(.advis-sheet[open], .advis-workspace-sheet, .advis-weather-dialog[open]) .advis-composer,
+    .advis-shell:has(.advis-weather-dialog[open]) [data-advis-motion-panel="mission"] {
+      background: var(--advis-glass-base);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .advis-shell[data-advis-quiet="false"] .advis-conversation { background: var(--advis-panel); }
+  .advis-shell[data-advis-quiet="false"] :is(.advis-workspace-scrim, .advis-device-scrim),
+  .advis-shell[data-advis-quiet="false"] :is(.advis-sheet, .advis-weather-dialog)::backdrop { background: #050e14; }
+  .advis-shell .advis-spatial-panel { background: var(--advis-panel); }
+}
+
+@media (max-width: 960px) {
+  .advis-shell,
+  .advis-scratchpad { --advis-radius: 19px; }
+  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button {
+    border-color: var(--advis-hairline);
+    min-height: 44px;
+  }
+}

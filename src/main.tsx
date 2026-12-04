@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import './assistant/deckMotion.css';
+import './assistant/softGlass.css';
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 const hash = new URLSearchParams(location.hash.slice(1));
