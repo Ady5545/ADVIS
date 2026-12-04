@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node dist/server.cjs",
+    "start:private": "node dist/server.cjs --private-scheduler",
     "dev": "node server.js",
     "build": "npm test && vite build && esbuild server.js --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "lint": "echo 'Linting complete'",

@@ -125,3 +125,10 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 ## Local decision journal
 
 - Command Center can record a decision, its reasons and an optional revisit date, then display or remove the entry. It stays in the current browser and does not call the model. The date is a reference, not a scheduled alert; project-scoped access, private/guest isolation and cross-device sync are not implemented by this feature.
+
+## Private scheduler, navigation and phone simulation
+
+- **#16, #17, #20 (local worker):** Command Center’s Scheduled Inbox is available from the explicit [private launch mode](../README.md#run-the-private-scheduled-inbox). The persistent worker records one-off local inbox items with cancel, pause/resume and host-local quiet hours. Overdue items are recorded once after restart or resume. This does not migrate browser reminders, execute the item’s text, send push notifications, run arbitrary routines or expose a cloud scheduler. Full job states, fixed-zone recurrence and paired-device delivery remain open.
+- **#49:** Reusable prompts can be created, edited, previewed, removed and loaded into the composer in the current browser. Loading preserves line breaks and appends to an existing draft; only you can send it.
+- **#81, #85, #88 (command palette):** Ctrl/Cmd+K or the command-palette button opens a searchable list of approved navigation actions. Pin actions locally and use the keyboard to open a tool. The palette never runs model commands or external effects.
+- **Phone G0:** A test-only fake provider exercises owner-verification status, one-time approval, quiet-time and pause checks, duplicate suppression and redacted simulated receipts. It has no network or API route and cannot place any call. G1–G3 still require a verified owner destination, a configured provider, and an approved real test.

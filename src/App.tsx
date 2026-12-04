@@ -11,6 +11,7 @@ import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
 import { useCoreStatus } from './useCoreStatus';
 import { MissionCenter } from './assistant/MissionCenter';
+import { CommandPalette } from './assistant/CommandPalette';
 import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderProposal } from './assistant/missionModel';
 import { Background } from './Background';
 import { useSpeechRecognition } from './useSpeechRecognition';
@@ -102,6 +103,23 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 export default function App() {
   const coreStatus = useCoreStatus();
   const [missionOpen, setMissionOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [missionSection, setMissionSection] = useState<string | null>(null);
+  function openMission(section: string | null = null) {
+    setMissionSection(section);
+    setMissionOpen(true);
+  }
+  useEffect(() => {
+    function openFromKeyboard(event: KeyboardEvent) {
+      if (!missionOpen && !event.defaultPrevented && !event.isComposing && (event.metaKey || event.ctrlKey)
+          && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen(true);
+      }
+    }
+    window.addEventListener('keydown', openFromKeyboard);
+    return () => window.removeEventListener('keydown', openFromKeyboard);
+  }, [missionOpen]);
   const [reminderDraft, setReminderDraft] = useState<(ReminderProposal & { request: string }) | null>(null);
   const [turnState, setSystemState] = useState<SystemState>('ONLINE');
   const [draft, setDraft] = useState('');
@@ -167,8 +185,8 @@ export default function App() {
   const [xrayEnabled, setXrayEnabled] = useState<boolean>(false);
 
   useEffect(() => {
-    if (currentView !== 'home' || missionOpen || currentSpatialObject || activeLearningSession) voice.stop();
-  }, [currentView, missionOpen, currentSpatialObject, activeLearningSession]);
+    if (currentView !== 'home' || missionOpen || paletteOpen || currentSpatialObject || activeLearningSession) voice.stop();
+  }, [currentView, missionOpen, paletteOpen, currentSpatialObject, activeLearningSession]);
 
   const [blueprintEnabled, setBlueprintEnabled] = useState<boolean>(false);
   const [highlightedComponentId, setHighlightedComponentId] = useState<string | null>(null);
@@ -412,7 +430,7 @@ export default function App() {
     
     if (!file && isReminderRequest(text)) {
       setReminderDraft({ ...proposeReminder(text, Date.now()), request: text.trim().slice(0, 240) });
-      setMissionOpen(true);
+      openMission('reminders');
       return 'Review the reminder draft in Command Center.';
     }
 
@@ -420,7 +438,7 @@ export default function App() {
     if (missionIntent) {
       setSystemState('ONLINE');
       if (missionIntent === 'devices') setCurrentView('devices');
-      else setMissionOpen(true);
+      else openMission();
       return missionIntent === 'devices' ? 'Opening Devices.' : 'Opening Command Center.';
     }
 
@@ -833,7 +851,8 @@ export default function App() {
             onSend={handleSendMessage} 
             systemState={systemState}
             coreStatus={coreStatus}
-            onOpenMissionCenter={() => setMissionOpen(true)}
+            onOpenMissionCenter={() => openMission()}
+            onOpenPalette={() => setPaletteOpen(true)}
             draft={draft}
             setDraft={setDraft}
             voice={voice}
@@ -1058,10 +1077,21 @@ export default function App() {
 
       <HolographicCursor handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession} />
       <DeviceNetwork visible={currentView === 'devices'} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onCommand={id => {
+        setPaletteOpen(false);
+        if (id === 'devices' || id === 'settings') setCurrentView(id);
+        else openMission(id === 'center' ? null : id);
+      }} />
       <MissionCenter
         open={missionOpen}
         reminderDraft={reminderDraft}
-        onOpen={() => setMissionOpen(true)}
+        section={missionSection}
+        onTemplate={text => {
+          setDraft(current => current.trim() ? current.trimEnd() + '\n\n' + text : text);
+          setMissionOpen(false);
+          requestAnimationFrame(() => document.getElementById('advis-command-draft')?.focus());
+        }}
+        onOpen={() => openMission('reminders')}
         onClose={() => setMissionOpen(false)}
         onDevices={() => { setMissionOpen(false); setCurrentView('devices'); }}
       />

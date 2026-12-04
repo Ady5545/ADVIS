@@ -19,10 +19,14 @@ const {
 } = require("./src/DeviceNetworkSecurity.cjs");
 const { validateSessionSignal } = require("./src/DeviceNetworkSessionSecurity.cjs");
 
-async function createApp() {
+const { privateSchedulerRouter } = require("./src/assistant/privateSchedulerRouter.cjs");
+const { createPrivateScheduler } = require("./src/assistant/privateScheduler.cjs");
+
+async function createApp({ privateScheduler = null, serveBuilt = false } = {}) {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
+  app.use('/api/private/scheduler', privateSchedulerRouter(privateScheduler));
   app.use(express.json({ limit: '50mb' }));
 
   // Lightweight health endpoint used by the host and deployment checks.
@@ -1700,7 +1704,7 @@ Output JSON only, in this exact format:
   app.post(["/api/advis", "/api/jarvis"], handleAdvisRequest);
   app.post("/api/mobile/advis", requireMobileToken, refreshCloudState, handleAdvisRequest);
 
-  if (process.env.NODE_ENV !== "production") {
+  if (!serveBuilt && process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = require("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1719,20 +1723,41 @@ Output JSON only, in this exact format:
 }
 
 if (require.main === module) {
-  createApp()
-    .then((app) => {
-      const PORT = Number(process.env.PORT) || 3000;
-      app.listen(PORT, "0.0.0.0", () => {
-        console.log("===================================================");
-        console.log("STARK INDUSTRIES A.D.V.I.S. HUD SERVER ONLINE");
-        console.log("Holographic frequencies broadcasted on Port " + PORT);
-        console.log("===================================================");
+  const privateMode = process.argv.includes('--private-scheduler');
+  const host = privateMode ? '127.0.0.1' : '0.0.0.0';
+  const port = Number(process.env.PORT) || 3000;
+  Promise.resolve().then(() => {
+    const scheduler = privateMode ? createPrivateScheduler({
+      file: process.env.ADVIS_PRIVATE_SCHEDULER_FILE || path.join(process.cwd(), '.data', 'private-scheduler.json')
+    }) : null;
+    return createApp({ privateScheduler: scheduler, serveBuilt: privateMode }).then(app => {
+      const server = app.listen(port, host, () => {
+        console.log(privateMode ? 'ADVIS private scheduler and web app: http://' + host + ':' + port
+          : 'ADVIS Core listening on port ' + port);
+        if (scheduler) {
+          let warned = false;
+          const tick = () => {
+            try { scheduler.tick(); warned = false; }
+            catch {
+              if (!warned) console.error('Private scheduler could not update its local inbox.');
+              warned = true;
+            }
+          };
+          tick();
+          const timer = setInterval(tick, 1000);
+          timer.unref();
+          server.once('close', () => clearInterval(timer));
+        }
       });
-    })
-    .catch((error) => {
-      console.error("Failed to start ADVIS server:", error);
-      process.exitCode = 1;
+      server.once('error', error => {
+        console.error('Failed to listen:', error.message);
+        process.exitCode = 1;
+      });
     });
+  }).catch(error => {
+    console.error('Failed to start ADVIS server:', error.message);
+    process.exitCode = 1;
+  });
 }
 
 module.exports = { createApp };

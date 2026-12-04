@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Send, Paperclip, Settings, Square, X } from 'lucide-react';
+import { Command, Mic, Send, Paperclip, Settings, Square, X } from 'lucide-react';
 import { SystemState } from './App';
 import { AudioSpectrumBar } from './AudioSpectrumBar';
 import { coreStatusText, type CoreStatus } from './useCoreStatus';
@@ -8,11 +8,12 @@ import { HandTrackingData } from './useHandTracking';
 import type { useSpeechRecognition } from './useSpeechRecognition';
 import type { AnswerLength, VoiceLanguage, VoicePreferences } from './assistant/voiceModel';
 
-export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, setView, audioLevel = 0, handTracking }: {
+export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, setView, audioLevel = 0, handTracking }: {
   onSend: (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null) => void, 
   systemState: SystemState,
   coreStatus: CoreStatus,
   onOpenMissionCenter: () => void,
+  onOpenPalette: () => void,
   draft: string,
   setDraft: (text: string) => void,
   voice: ReturnType<typeof useSpeechRecognition>,
@@ -26,7 +27,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
 }) {
   const [attachedFile, setAttachedFile] = useState<{name: string, content: string, isImage?: boolean, mimeType?: string} | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const textInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     function focusCommand(e: KeyboardEvent) {
@@ -116,15 +117,21 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             accept=".txt,.md,.json,.csv,.js,.ts,.html,.css,image/*"
           />
           
-          <input
-            type="text"
+          <textarea
+            id="advis-command-draft"
+            rows={1}
             ref={textInputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSend()}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
             aria-label="Ask ADVIS"
             placeholder="Ask ADVIS…"
-            className="min-w-0 flex-1 bg-transparent border-none outline-none text-cyan-50 placeholder-cyan-500/30 tracking-widest text-sm font-mono"
+            className="max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent border-none outline-none [field-sizing:content] text-cyan-50 placeholder-cyan-500/30 tracking-widest text-sm font-mono"
           />
           
           <div className="relative flex items-center justify-center">
@@ -222,7 +229,11 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
           <button type="button" onClick={onOpenMissionCenter} className="min-h-9 rounded-md border border-cyan-400/40 px-2.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-cyan-300">
             Command Center
           </button>
-        <button 
+        <button type="button" onClick={onOpenPalette} aria-label="Open command palette"
+          title="Command palette (Ctrl or ⌘ + K)" className="grid min-h-9 min-w-8 place-items-center rounded text-cyan-300 hover:bg-cyan-500/10 focus-visible:outline">
+          <Command size={16} aria-hidden="true" />
+        </button>
+        <button
           onClick={() => setView('settings')}
             type="button"
             aria-label="Open settings"

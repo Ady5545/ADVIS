@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Bell, Radio, Monitor, X } from 'lucide-react';
 import { LocalTimers } from './LocalTimers';
 import { DecisionJournal } from './DecisionJournal';
+import { SchedulerInbox } from './SchedulerInbox';
+import { PromptTemplates } from './PromptTemplates';
 import {
   completeReminder, createReminder, describeBriefing, dueReminders, parseBriefing, parseLocalTime,
   readReminders, snoozeReminder, writeReminders, REMINDER_KEY,
@@ -15,9 +17,11 @@ const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { da
 const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
   ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
 
-export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft }: {
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onTemplate, section }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
   reminderDraft: (ReminderProposal & { request: string }) | null;
+  onTemplate: (text: string) => void;
+  section: string | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
@@ -58,6 +62,14 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft 
     if (!open && el?.open) el.close();
     if (!open) stopSpeech();
   }, [open]);
+  useEffect(() => {
+    if (!open || !dialog.current) return;
+    const target = section ? document.getElementById('mission-jump-' + section) : null;
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    } else dialog.current.scrollTop = 0;
+  }, [open, section]);
 
   useEffect(() => {
     function read() {
@@ -137,7 +149,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft 
         </div>
       </div>
       <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2">
-        <section aria-labelledby="mission-reminders" className="min-w-0 rounded-xl border border-slate-700 p-4">
+        <section id="mission-jump-reminders" tabIndex={-1} aria-labelledby="mission-reminders" className="min-w-0 rounded-xl border border-slate-700 p-4">
           <h3 id="mission-reminders" className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={17} className="text-cyan-300" /> Reminders</h3>
           <p className="mb-3 text-sm text-slate-300">Saved in this browser. Overdue reminders appear when you reopen ADVIS; no background notifications yet.</p>
           <form onSubmit={add} className="grid gap-2">
@@ -178,9 +190,11 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft 
           </ul>}
         </section>
         <div className="grid min-w-0 content-start gap-5">
-          <LocalTimers now={now} />
-          <DecisionJournal />
-          <section aria-labelledby="mission-traffic" className="rounded-xl border border-slate-700 p-4">
+          <div id="mission-jump-inbox" tabIndex={-1}><SchedulerInbox open={open} /></div>
+          <div id="mission-jump-timers" tabIndex={-1}><LocalTimers now={now} /></div>
+          <div id="mission-jump-templates" tabIndex={-1}><PromptTemplates onUse={onTemplate} /></div>
+          <div id="mission-jump-decisions" tabIndex={-1}><DecisionJournal /></div>
+          <section id="mission-jump-briefing" tabIndex={-1} aria-labelledby="mission-traffic" className="rounded-xl border border-slate-700 p-4">
             <h3 id="mission-traffic" className="mb-2 flex items-center gap-2 text-base font-semibold"><Radio size={17} className="text-cyan-300" /> Admission Pitara</h3>
             <p className="mb-3 text-sm text-slate-300">Import an aggregate report to read or hear a briefing. This does not connect to a live feed or upload your file.</p>
             <label htmlFor="mission-traffic-file" className="block text-sm">Import traffic JSON</label>
