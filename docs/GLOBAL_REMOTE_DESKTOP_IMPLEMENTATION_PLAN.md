@@ -1,5 +1,7 @@
 # ADVIS Global Remote Desktop — Implementation Plan
 
+> For current supported behavior, see [Devices and attended screen sharing](./ATTENDED-DEVICE-SESSIONS.md). This is a historical architecture plan, not evidence that unattended access or native input is available through the current web flow.
+
 **Repository:** Ady5545/ADVIS  
 **Branch:** main  
 **Production project:** advis  

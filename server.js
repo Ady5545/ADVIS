@@ -18,6 +18,7 @@ const {
   createTurnCredentials
 } = require("./src/DeviceNetworkSecurity.cjs");
 const { validateSessionSignal } = require("./src/DeviceNetworkSessionSecurity.cjs");
+const { validateAttendedDescription } = require("./src/assistant/attendedDevicePolicy.cjs");
 
 const { privateSchedulerRouter } = require("./src/assistant/privateSchedulerRouter.cjs");
 const { createPrivateScheduler } = require("./src/assistant/privateScheduler.cjs");
@@ -237,8 +238,8 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
   // not just whether a JavaScript adapter with expected methods was constructed.
   app.get("/api/network/status", async (_req, res) => {
     const requiredMethods = [
-      "getNetwork", "createNetwork", "getNetworkDevice", "setNetworkDevice",
-      "listNetworkDevices", "createNetworkCommand", "getNetworkCommand",
+      "getNetwork", "createNetwork", "getNetworkDevice", "setNetworkDevice", "updateNetworkDeviceHeartbeat",
+      "listNetworkDevices", "archiveRevokedNetworkDevice", "listRevokedNetworkDevices", "createNetworkCommand", "getNetworkCommand",
       "listNetworkCommands", "createNetworkInvite", "consumeNetworkInvite",
       "deleteNetworkDevice", "consumeNetworkRateLimit", "getNetworkSession", "createNetworkSession", "updateNetworkSession", "listNetworkSessions", "checkConnection"
     ];
@@ -304,7 +305,7 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
   });
 
   const allowedControlActions = new Set(["DISPLAY_MODEL", "CLOSE_MODEL", "SET_MODE", "OPEN_VIEW", "SPEAK", "START_REMOTE_SESSION"]);
-  async function authenticateNetworkDevice(req, res) {
+  async function authenticateNetworkDevice(req, res, { includeVersion = false } = {}) {
     if (!networkStore || !networkStore.getNetworkDevice) {
       res.status(503).json({ error: "ADVIS Device Network requires the configured Firestore connection." });
       return null;
@@ -318,18 +319,19 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
       return null;
     }
     const [device, network] = await Promise.all([
-      networkStore.getNetworkDevice(networkId, deviceId),
+      networkStore.getNetworkDevice(networkId, deviceId, { includeVersion }),
       networkStore.getNetwork(networkId)
     ]);
     if (!network || !network.ownerTokenHash) {
       res.status(410).json({ error: "This is a legacy shared-secret network. Create a new private network and re-enroll devices to enable one-time invites and owner revocation." });
       return null;
     }
-    if (!device || !secureEqualHex(device.tokenHash, hashNetworkSecret(token))) {
+    const tokenHash = hashNetworkSecret(token);
+    if (!device || !secureEqualHex(device.tokenHash, tokenHash)) {
       res.status(401).json({ error: "This ADVIS device is not registered on that network." });
       return null;
     }
-    return { networkId, deviceId, device, network };
+    return { networkId, deviceId, device, network, tokenHash };
   }
 
   async function authenticateNetworkOwner(req, res) {
@@ -509,6 +511,19 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
     }
   });
 
+  async function revokeNetworkDevice(networkId, deviceId, device, reason) {
+    await endNetworkSessionsForDevice(networkId, deviceId, reason);
+    await networkStore.deleteNetworkDevice(networkId, deviceId);
+    const revokedAt = Date.now();
+    try {
+      await networkStore.archiveRevokedNetworkDevice(networkId, deviceId, device, revokedAt);
+    } catch (_) {
+      // Archival is best effort. Live deletion stays authoritative even when history is unavailable.
+      console.warn("[ADVIS Network] Device removed but revocation history could not be saved.");
+    }
+    return revokedAt;
+  }
+
   // A browser enrolled as a member can remove its own persistent authorization.
   // The owner device is deliberately excluded so the network cannot orphan itself.
   app.post("/api/network/device/self-revoke", async (req, res) => {
@@ -519,9 +534,8 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
         return res.status(403).json({ error: "The owner device cannot self-revoke. Use owner network controls instead." });
       }
       if (!await enforceNetworkRateLimit(res, auth.networkId, auth.deviceId, "self_revoke_device", 3, 10 * 60_000)) return;
-      await endNetworkSessionsForDevice(auth.networkId, auth.deviceId, "This browser revoked its own network access.");
-      await networkStore.deleteNetworkDevice(auth.networkId, auth.deviceId);
-      return res.json({ success: true, revokedDeviceId: auth.deviceId, revokedAt: Date.now() });
+      const revokedAt = await revokeNetworkDevice(auth.networkId, auth.deviceId, auth.device, "This browser revoked its own network access.");
+      return res.json({ success: true, revokedDeviceId: auth.deviceId, revokedAt });
     } catch (error) {
       console.error("[ADVIS Network] self-revoke:", error);
       return res.status(503).json({ error: "Could not remove this browser from the private network." });
@@ -539,9 +553,8 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
       }
       const target = await networkStore.getNetworkDevice(auth.networkId, targetDeviceId);
       if (!target) return res.status(404).json({ error: "The selected device is not enrolled." });
-      await endNetworkSessionsForDevice(auth.networkId, targetDeviceId, "The owner revoked this device's network access.");
-      await networkStore.deleteNetworkDevice(auth.networkId, targetDeviceId);
-      return res.json({ success: true, revokedDeviceId: targetDeviceId, revokedAt: Date.now() });
+      const revokedAt = await revokeNetworkDevice(auth.networkId, targetDeviceId, target, "The owner revoked this device's network access.");
+      return res.json({ success: true, revokedDeviceId: targetDeviceId, revokedAt });
     } catch (error) {
       console.error("[ADVIS Network] revoke:", error);
       return res.status(503).json({ error: "Could not revoke the selected device." });
@@ -556,8 +569,7 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
       const devices = await networkStore.listNetworkDevices(auth.networkId);
       const targets = devices.filter(device => device.id !== auth.deviceId);
       for (const device of targets) {
-        await endNetworkSessionsForDevice(auth.networkId, device.id, "The owner revoked all member-device access.");
-        await networkStore.deleteNetworkDevice(auth.networkId, device.id);
+        await revokeNetworkDevice(auth.networkId, device.id, device, "The owner revoked all member-device access.");
       }
       return res.json({ success: true, revokedCount: targets.length, revokedAt: Date.now() });
     } catch (error) {
@@ -568,7 +580,7 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
 
   app.post("/api/network/heartbeat", async (req, res) => {
     try {
-      const auth = await authenticateNetworkDevice(req, res);
+      const auth = await authenticateNetworkDevice(req, res, { includeVersion: true });
       if (!auth) return;
       if (!await enforceNetworkRateLimit(res, auth.networkId, auth.deviceId, "heartbeat", 90, 60_000)) return;
       const nextDevice = {
@@ -583,9 +595,12 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
         foreground: typeof req.body.foreground === "boolean" ? req.body.foreground : auth.device.foreground !== false,
         lastSeen: Date.now(), status: "ONLINE"
       };
-      await networkStore.setNetworkDevice(auth.networkId, nextDevice);
+      await networkStore.updateNetworkDeviceHeartbeat(auth.networkId, auth.deviceId, nextDevice, auth.tokenHash);
       return res.json({ success: true, serverTime: Date.now() });
     } catch (error) {
+      if (error?.firestoreStatus === "FAILED_PRECONDITION" || [404, 409, 412].includes(error?.status)) {
+        return res.status(409).json({ error: "The device enrollment changed before this heartbeat. No heartbeat was saved." });
+      }
       console.error("[ADVIS Network] heartbeat:", error);
       return res.status(503).json({ error: "Device heartbeat failed." });
     }
@@ -612,6 +627,18 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
     } catch (error) {
       console.error("[ADVIS Network] devices:", error);
       return res.status(503).json({ error: "Could not retrieve connected devices." });
+    }
+  });
+
+  app.get("/api/network/devices/archive", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const auth = await authenticateNetworkOwner(req, res);
+      if (!auth) return;
+      if (!await enforceNetworkRateLimit(res, auth.networkId, auth.deviceId, "list_revoked_devices", 30, 60_000)) return;
+      return res.json(await networkStore.listRevokedNetworkDevices(auth.networkId));
+    } catch (_) {
+      return res.status(503).json({ error: "Could not retrieve revocation history." });
     }
   });
 
@@ -668,6 +695,8 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
       // Bind every WebRTC signal to one durable session and exactly two
       // enrolled devices. This blocks cross-pair injection and stale replay.
       if (kind === "RTC_SIGNAL") {
+        const offerProblem = validateAttendedDescription(payload, target);
+        if (offerProblem) return res.status(409).json({ error: offerProblem });
         const sessionId = String(payload.sessionId || "");
         let currentSession = await networkStore.getNetworkSession(auth.networkId, sessionId);
         let transition = validateSessionSignal({

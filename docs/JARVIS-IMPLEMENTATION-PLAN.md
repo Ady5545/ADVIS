@@ -120,11 +120,11 @@ The plan is split into **7 batches of 13 items**: all **87 requested features** 
 | Item | Feature | Status | Current scope or next check |
 | --- | --- | --- | --- |
 | 61 | Signed laptop installer | Partial | Packaging exists; signed install and upgrade are not verified. |
-| 62 | Device readiness check | Partial | Web readiness checks exist; verify with actual devices. |
-| 63 | Private device list | Partial | Existing directory is available; verify end-to-end owner isolation and presence. |
-| 64 | Host-approved session | Planned | Verify the host can approve and select the shared display. |
-| 65 | Visible view-only mode | Planned | Verify capture without an input grant. |
-| 66 | Separate control grant | Planned | Verify separate host-approved input and Stop on both ends. |
+| 62 | Device readiness check | Partial | The roster distinguishes current, online, offline, and unsupported hosts; verify on real devices. |
+| 63 | Private device list | Partial | Private enrolled roster includes offline devices and future owner-only revocation history; verify live. |
+| 64 | Host-approved session | Partial | Implemented approval and explicit display selection in the browser and companion; real hardware verification remains. |
+| 65 | Visible view-only mode | Partial | View-only receiver, on-screen host state, and Stop are implemented; real screen capture and cross-network media remain unverified. |
+| 66 | Separate control grant | Planned | Native keyboard/pointer control is not supported by this view-only release. |
 | 67 | Connection quality indicator | Planned | Use measured session quality. |
 | 68 | Session timeout | Planned | Require fresh approval after idle or disconnect. |
 | 69 | Device revocation | Planned | Invalidate the device and outstanding sessions. |
@@ -297,3 +297,5 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 - The local ADVIS process issues a short-lived, one-use owner setup link, kept out of HTTP URLs and cleared from the address bar. Owner authorization is limited to the paired local tab. Public browser requests cannot access legacy owner memory, projects, history, browser conversation routes, or the private scheduler. Existing authenticated mobile endpoints are separate.
 - The owner browser can save original wording, source labels and dated preferences by project, inspect or resolve conflicts, build a selective preview and export the selected project. The new browser editor does not inject its records into chat. The legacy local model path uses only the selected project's legacy memory and conversation scope and no longer infers durable facts from owner turns. Indirect device prompt relay cannot inherit the owner tab's authority.
 - Private and Guest open a temporary scratchpad that does not mount the owner app or call the model, memory, or device APIs. It is not a full private AI conversation or a replacement for a separate browser profile on a shared device. Remote owner pairing and cross-device memory sync remain open. No production data or real paired laptop was used in verification.
+
+The added Devices work follows [Devices and attended screen sharing](./ATTENDED-DEVICE-SESSIONS.md). It does not complete the rest of Batch 6.

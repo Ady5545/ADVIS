@@ -10,6 +10,21 @@
  * only in server-side environment variables.
  */
 const crypto = require("crypto");
+const { safeDeviceId, constantTimeHexEqual } = require("./DeviceNetworkSecurity.cjs");
+
+function revokedDeviceSummary(id, device, revokedAt) {
+  if (!device || typeof id !== "string" || !safeDeviceId(id) ||
+      !Number.isSafeInteger(revokedAt) || revokedAt <= 0) return null;
+  const label = (value, limit, fallback) => (typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, limit) : "") || fallback;
+  return {
+    id,
+    name: label(device.name, 64, "ADVIS Device"),
+    platform: label(device.platform, 80, "Unknown"),
+    lastSeen: Number.isSafeInteger(device.lastSeen) && device.lastSeen > 0 && device.lastSeen <= revokedAt ? device.lastSeen : null,
+    revokedAt
+  };
+}
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
@@ -96,7 +111,7 @@ function createFirebaseMemoryStore() {
         ...(options.body ? { "Content-Type": "application/json" } : {}),
         ...(options.headers || {})
       },
-      signal: AbortSignal.timeout(15_000)
+      signal: options.signal ?? AbortSignal.timeout(15_000)
     });
     const text = await response.text();
     const body = text ? (() => { try { return JSON.parse(text); } catch (_) { return { raw: text }; } })() : null;
@@ -104,6 +119,7 @@ function createFirebaseMemoryStore() {
       const message = body?.error?.message || body?.message || response.statusText;
       const error = new Error("Firestore request failed (" + response.status + "): " + message);
       error.status = response.status;
+      error.firestoreStatus = body?.error?.status;
       throw error;
     }
     return body;
@@ -335,12 +351,13 @@ function createFirebaseMemoryStore() {
     return network;
   }
 
-  async function getNetworkDevice(networkId, deviceId) {
+  async function getNetworkDevice(networkId, deviceId, { includeVersion = false } = {}) {
     const result = await request(deviceCollection(networkId) + "/" + safeDocumentId(deviceId)).catch(error => {
       if (error.status === 404) return null;
       throw error;
     });
-    return decodeDocument(result);
+    const device = decodeDocument(result);
+    return device && includeVersion ? { ...device, _updateTime: result.updateTime || "" } : device;
   }
 
   async function setNetworkDevice(networkId, device) {
@@ -348,8 +365,54 @@ function createFirebaseMemoryStore() {
     return device;
   }
 
+  async function updateNetworkDeviceHeartbeat(networkId, deviceId, snapshot, tokenHash) {
+    const { _updateTime, ...device } = snapshot;
+    if (device.id !== deviceId || !_updateTime || !constantTimeHexEqual(device.tokenHash, tokenHash)) {
+      const error = new Error("Could not verify the enrolled device version.");
+      error.firestoreStatus = "FAILED_PRECONDITION";
+      throw error;
+    }
+    // Only enrollment can create device records. Do not allow a heartbeat
+    // that started before a delete or a new enrollment to change their outcome.
+    const query = new URLSearchParams({
+      "updateMask.fieldPaths": "payload",
+      "currentDocument.updateTime": _updateTime
+    });
+    await request(deviceCollection(networkId) + "/" + safeDocumentId(deviceId) + "?" + query.toString(), {
+      method: "PATCH",
+      body: JSON.stringify({ fields: { payload: { stringValue: JSON.stringify(device) } } })
+    });
+  }
+
   async function listNetworkDevices(networkId) {
     return listCollection(deviceCollection(networkId));
+  }
+
+  function revokedDeviceCollection(networkId) {
+    return networkDocument(networkId) + "/revokedDevices";
+  }
+
+  async function archiveRevokedNetworkDevice(networkId, deviceId, device, revokedAt) {
+    const payload = revokedDeviceSummary(deviceId, device, revokedAt);
+    if (!payload) throw new Error("Invalid revoked device archive data.");
+    // Timestamp prefix allows a recent, bounded lookup without indexing or
+    // keeping the previous device authorization document. UUID keeps re-revocations separate.
+    const archiveId = String(revokedAt).padStart(16, "0") + "_" + crypto.randomUUID();
+    await request(revokedDeviceCollection(networkId) + "/" + archiveId + "?currentDocument.exists=false", {
+      method: "PATCH",
+      signal: AbortSignal.timeout(2000),
+      body: JSON.stringify({ fields: { payload: { stringValue: JSON.stringify(payload) } } })
+    });
+    return payload;
+  }
+
+  async function listRevokedNetworkDevices(networkId) {
+    const query = new URLSearchParams({ pageSize: "100", orderBy: "__name__ desc" });
+    const result = await request(revokedDeviceCollection(networkId) + "?" + query.toString());
+    return (result?.documents || []).slice(0, 100).map(document => {
+      const row = decodeDocument(document);
+      return revokedDeviceSummary(row?.id, row, row?.revokedAt);
+    }).filter(Boolean).sort((left, right) => right.revokedAt - left.revokedAt);
   }
 
   async function createNetworkCommand(networkId, deviceId, command) {
@@ -444,7 +507,10 @@ function createFirebaseMemoryStore() {
     createNetwork,
     getNetworkDevice,
     setNetworkDevice,
+    updateNetworkDeviceHeartbeat,
     listNetworkDevices,
+    archiveRevokedNetworkDevice,
+    listRevokedNetworkDevices,
     createNetworkCommand,
     getNetworkCommand,
     listNetworkCommands,

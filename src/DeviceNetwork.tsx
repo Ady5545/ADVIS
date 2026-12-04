@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { checkDeviceReadiness, deviceKind } from './assistant/deviceReadiness';
+import { deviceKind } from './assistant/deviceReadiness';
+import { attendedReadiness, displayScopeLabel, orderEnrolledDevices } from './assistant/attendedDeviceFlow';
 import { Copy, Radio, RefreshCw, Send, ShieldCheck, Smartphone, Monitor, X, Check, AlertTriangle, MonitorPlay, Square } from "lucide-react";
 
 type Device = {
@@ -7,6 +8,7 @@ type Device = {
   name: string;
   platform: string;
   lastSeen: number;
+  createdAt?: number;
   status: "ONLINE" | "OFFLINE";
   current?: boolean;
   role?: "OWNER" | "MEMBER";
@@ -15,6 +17,8 @@ type Device = {
   unattendedReady?: boolean;
   foreground?: boolean;
 };
+
+type ArchivedDevice = Pick<Device, "id" | "name" | "platform" | "lastSeen"> & { revokedAt: number };
 
 type IncomingControl = {
   id: string;
@@ -98,56 +102,9 @@ function waitForIceGatheringComplete(pc: RTCPeerConnection) {
   });
 }
 
-function attachRemoteInputChannel(channel: RTCDataChannel) {
-  channel.onmessage = event => {
-    try {
-      const input = JSON.parse(String(event.data || "{}"));
-      if (input.kind === "pointer") {
-        const x = Math.max(0, Math.min(window.innerWidth - 1, Number(input.x) * window.innerWidth));
-        const y = Math.max(0, Math.min(window.innerHeight - 1, Number(input.y) * window.innerHeight));
-        const target = document.elementFromPoint(x, y) as HTMLElement | null;
-        if (!target) return;
-        target.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, pointerType: "mouse" }));
-        target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y }));
-      } else if (input.kind === "click") {
-        const x = Math.max(0, Math.min(window.innerWidth - 1, Number(input.x) * window.innerWidth));
-        const y = Math.max(0, Math.min(window.innerHeight - 1, Number(input.y) * window.innerHeight));
-        const target = document.elementFromPoint(x, y) as HTMLElement | null;
-        target?.click();
-      } else if (input.kind === "scroll") {
-        window.scrollBy(Number(input.x) || 0, Number(input.y) || 0);
-      } else if (input.kind === "key") {
-        const target = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
-        if (target && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
-          const key = String(input.key || "");
-          const start = target.selectionStart ?? target.value.length;
-          const end = target.selectionEnd ?? start;
-          let nextValue = target.value;
-          let nextCursor = start;
-          if (key === "Backspace") {
-            if (start === end && start > 0) nextValue = target.value.slice(0, start - 1) + target.value.slice(end);
-            else nextValue = target.value.slice(0, start) + target.value.slice(end);
-            nextCursor = Math.max(0, start - 1);
-          } else if (key === "Enter" && target instanceof HTMLTextAreaElement) {
-            nextValue = target.value.slice(0, start) + "\n" + target.value.slice(end);
-            nextCursor = start + 1;
-          } else if (key.length === 1 && !input.ctrlKey && !input.metaKey && !input.altKey) {
-            nextValue = target.value.slice(0, start) + key + target.value.slice(end);
-            nextCursor = start + key.length;
-          }
-          if (nextValue !== target.value) {
-            const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), "value")?.set;
-            setter?.call(target, nextValue);
-            target.setSelectionRange(nextCursor, nextCursor);
-            target.dispatchEvent(new Event("input", { bubbles: true }));
-            target.dispatchEvent(new Event("change", { bubbles: true }));
-          }
-        }
-      }
-    } catch (error) {
-      console.warn("[ADVIS remote input] Ignored invalid input event.", error);
-    }
-  };
+function deviceTimestamp(value?: number) {
+  if (!value || !Number.isFinite(value) || Number.isNaN(new Date(value).getTime())) return "Not reported";
+  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
@@ -158,6 +115,11 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
   const [deviceId, setDeviceId] = useState(() => localStorage.getItem(DEVICE_KEY) || randomId());
   const [deviceName, setDeviceName] = useState(() => localStorage.getItem(NAME_KEY) || deviceLabel());
   const [devices, setDevices] = useState<Device[]>([]);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archive, setArchive] = useState<ArchivedDevice[]>([]);
+  const [archiveStatus, setArchiveStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [directoryNow, setDirectoryNow] = useState(Date.now);
+  const selectedDevicePanel = useRef<HTMLDivElement | null>(null);
   // A fresh ID per open tab lets same-origin ADVIS tabs discover one another
   // without invitations, accounts, or shared localStorage credentials.
   const [tabId] = useState(() => randomId());
@@ -179,10 +141,12 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
   const [remoteSessionMode, setRemoteSessionMode] = useState<"controller" | "sharing" | "">("");
   const [remoteSessionPeerId, setRemoteSessionPeerId] = useState("");
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [remoteScope, setRemoteScope] = useState<unknown>(null);
+  const activeSessionRef = useRef<{ id: string; peerId: string } | null>(null);
+  const inboundRequestRef = useRef<RemoteSessionRequest | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const peerConnectionsRef = useRef(new Map<string, RTCPeerConnection>());
   const connectionTimeoutsRef = useRef(new Map<string, number>());
-  const controlChannelsRef = useRef(new Map<string, RTCDataChannel>());
   const activeShareRef = useRef<MediaStream | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -297,12 +261,16 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
     setNetworkId(id);
     setDeviceToken(token);
     setOwnerToken(ownerCapability);
+    setDevices([]);
+    setLastSync(0);
+    setArchive([]);
+    setArchiveOpen(false);
+    setSelectedDevice("");
   }, []);
 
   const loadIceServers = async (): Promise<RTCIceServer[]> => {
-    const config = await readJson(await fetch("/api/network/ice-config", {
-      headers: authHeaders()
-    }));
+    const iceEndpoint = "/api/network/ice-config?networkId=" + encodeURIComponent(networkId) + "&deviceId=" + encodeURIComponent(deviceId);
+    const config = await readJson(await fetch(iceEndpoint, { headers: authHeaders(), cache: "no-store" }));
     return Array.isArray(config.iceServers) && config.iceServers.length
       ? config.iceServers
       : [{ urls: "stun:stun.l.google.com:19302" }];
@@ -491,6 +459,12 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
     sendCommand(targetDeviceId, "RTC_SIGNAL", { sessionId, type, ...extra }), [sendCommand]);
 
   const closeRemotePeer = useCallback((sessionId: string) => {
+    if (inboundRequestRef.current?.sessionId === sessionId) {
+      inboundRequestRef.current = null;
+      setRemoteSessionRequest(null);
+    }
+    if (activeSessionRef.current?.id !== sessionId) return;
+    activeSessionRef.current = null;
     const timeout = connectionTimeoutsRef.current.get(sessionId);
     if (timeout !== undefined) {
       window.clearTimeout(timeout);
@@ -498,35 +472,64 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
     }
     const peer = peerConnectionsRef.current.get(sessionId);
     if (peer) {
-      peer.ontrack = null;
-      peer.ondatachannel = null;
-      peer.onconnectionstatechange = null;
+      peer.ontrack = peer.ondatachannel = peer.onconnectionstatechange = null;
       peer.close();
       peerConnectionsRef.current.delete(sessionId);
-    }
-    const channel = controlChannelsRef.current.get(sessionId);
-    if (channel) {
-      try { channel.close(); } catch (_) {}
-      controlChannelsRef.current.delete(sessionId);
     }
     if (activeShareRef.current) {
       activeShareRef.current.getTracks().forEach(track => track.stop());
       activeShareRef.current = null;
     }
     setRemoteStream(null);
-    setRemoteSessionRequest(null);
-    setRemoteSessionId(current => current === sessionId ? "" : current);
+    setRemoteScope(null);
+    setRemoteSessionId("");
     setRemoteSessionPeerId("");
     setRemoteSessionMode("");
     setRemoteSessionStatus("");
   }, []);
+
+  useEffect(() => () => {
+    // A browser may leave or switch its private network while the component is still mounted.
+    const active = activeSessionRef.current;
+    if (active) closeRemotePeer(active.id);
+    const request = inboundRequestRef.current;
+    if (request) closeRemotePeer(request.sessionId);
+  }, [networkId, deviceToken, closeRemotePeer]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const refresh = () => setDirectoryNow(Date.now());
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(timer);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || !archiveOpen || !networkId || !deviceToken || !ownerToken) return;
+    const controller = new AbortController();
+    setArchive([]);
+    setArchiveStatus("loading");
+    fetch("/api/network/devices/archive?networkId=" + encodeURIComponent(networkId) + "&deviceId=" + encodeURIComponent(deviceId),
+      { headers: ownerHeaders(), signal: controller.signal, cache: "no-store" })
+      .then(readJson)
+      .then(records => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(records)) { setArchiveStatus("unavailable"); return; }
+        setArchive(records.filter(record => record && typeof record.id === "string" &&
+          typeof record.name === "string" && typeof record.platform === "string" &&
+          Number.isFinite(record.revokedAt)).sort((a, b) => b.revokedAt - a.revokedAt));
+        setArchiveStatus("ready");
+      })
+      .catch(() => { if (!controller.signal.aborted) setArchiveStatus("unavailable"); });
+    return () => controller.abort();
+  }, [visible, archiveOpen, networkId, deviceToken, ownerToken, deviceId, ownerHeaders]);
 
   useEffect(() => {
     const video = remoteVideoRef.current;
     if (!video) return;
     video.srcObject = remoteStream;
     if (remoteStream) void video.play().catch(() => {});
-  }, [remoteStream, remoteSessionStatus, visible]);
+  }, [remoteStream, visible]);
 
   useEffect(() => {
     if (!networkId || !deviceToken) return;
@@ -539,22 +542,21 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
           method: "POST", headers: authHeaders(),
           body: JSON.stringify({
             networkId, deviceId, name: deviceName.trim() || deviceLabel(), platform: navigator.userAgent,
-            agentVersion: "web", capabilities: ["MESSAGE", "ADVIS_CONTROL", "BROWSER_TAB"],
+            agentVersion: "web", capabilities: ["MESSAGE", "ADVIS_CONTROL", "BROWSER_TAB",
+              typeof navigator.mediaDevices?.getDisplayMedia === "function" ? "ATTENDED_SCREEN_CAPTURE" : "SCREEN_CAPTURE_UNAVAILABLE"],
             unattendedReady: false, foreground: document.visibilityState === "visible"
           })
         }).then(readJson);
         const list = await readJson(await fetch(
           "/api/network/devices?networkId=" + encodeURIComponent(networkId) + "&deviceId=" + encodeURIComponent(deviceId),
-          { headers: authHeaders() }
+          { headers: authHeaders(), cache: "no-store" }
         ));
+        if (!Array.isArray(list)) throw new Error("The private device directory returned an invalid response.");
         if (!stopped) {
-          setDevices(list);
+          setDevices(list.filter(item => item && typeof item.id === "string" && typeof item.name === "string" &&
+            typeof item.platform === "string" && (item.status === "ONLINE" || item.status === "OFFLINE")));
           setLastSync(Date.now());
           retryDelay = 3000;
-          if (!selectedDevice) {
-            const firstOther = list.find((item: Device) => item.id !== deviceId && item.status === "ONLINE");
-            if (firstOther) setSelectedDevice(firstOther.id);
-          }
         }
 
         const commands = await readJson(await fetch(
@@ -596,23 +598,30 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
             const signal = command.payload || {};
             const sessionId = String(signal.sessionId || "");
             if (signal.type === "OFFER" && sessionId && signal.sdp) {
-              setRemoteSessionRequest({
-                sessionId,
-                fromDeviceId: command.fromDeviceId,
-                fromDeviceName: command.fromDeviceName,
-                sdp: String(signal.sdp)
-              });
-              addActivity("REMOTE SESSION REQUEST", command.fromDeviceName + " wants to view and control this ADVIS tab.");
+              if (activeSessionRef.current || inboundRequestRef.current) {
+                await sendRtcSignal(command.fromDeviceId, sessionId, "END", { reason: "Another request or session is already open." }).catch(() => {});
+              } else {
+                const request = {
+                  sessionId, fromDeviceId: command.fromDeviceId, fromDeviceName: command.fromDeviceName, sdp: String(signal.sdp),
+                };
+                inboundRequestRef.current = request;
+                setRemoteSessionRequest(request);
+                addActivity("SCREEN VIEW REQUEST", command.fromDeviceName + " asked to view a screen you choose.");
+              }
             } else if (signal.type === "ANSWER" && sessionId && signal.sdp) {
               const peer = peerConnectionsRef.current.get(sessionId);
-              if (peer && !peer.remoteDescription) {
+              if (activeSessionRef.current?.id === sessionId && peer && !peer.remoteDescription) {
+                setRemoteScope(signal.displaySurface);
+                setRemoteSessionStatus("Accepted by host · waiting for video");
                 await peer.setRemoteDescription({ type: "answer", sdp: String(signal.sdp) });
-                setRemoteSessionStatus("Connected · live ADVIS tab");
-                addActivity("REMOTE SESSION CONNECTED", "Secure peer connection established.");
+                addActivity("SCREEN VIEW ACCEPTED", "The host accepted the request; waiting for a display stream.");
               }
             } else if (signal.type === "END" && sessionId) {
-              closeRemotePeer(sessionId);
-              addActivity("REMOTE SESSION ENDED", "The other device ended the session.");
+              if (activeSessionRef.current?.id === sessionId || inboundRequestRef.current?.sessionId === sessionId) {
+                closeRemotePeer(sessionId);
+                setError("The other device ended or declined the screen request.");
+                addActivity("REMOTE SESSION ENDED", "The other device ended or declined the session.");
+              }
             }
             await acknowledge(command.id, "COMPLETED", "Remote signal processed.");
           }
@@ -625,6 +634,15 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
           if (timer !== null) window.clearTimeout(timer);
           addActivity("SECURITY UPGRADE REQUIRED", "Legacy shared-secret network stopped; re-enrol on the owner-managed protocol.");
         } else if (!stopped) {
+          if (Number(e?.status) === 401 || Number(e?.status) === 403) {
+            setDevices([]);
+            setLastSync(0);
+            setArchive([]);
+            const active = activeSessionRef.current;
+            if (active) closeRemotePeer(active.id);
+            const request = inboundRequestRef.current;
+            if (request) closeRemotePeer(request.sessionId);
+          }
           setError(e.message || "Device network temporarily unavailable.");
           const serverDelay = Number(e?.retryAfterMs || 0);
           retryDelay = Math.min(60_000, Math.max(serverDelay, retryDelay * 2, 3000));
@@ -635,10 +653,10 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
     };
     void sync();
     return () => { stopped = true; if (timer !== null) window.clearTimeout(timer); };
-  }, [networkId, deviceToken, deviceId, deviceName, selectedDevice, authHeaders, sendCommand, acknowledge, addActivity, closeRemotePeer]);
+  }, [networkId, deviceToken, deviceId, deviceName, authHeaders, sendCommand, sendRtcSignal, acknowledge, addActivity, closeRemotePeer]);
 
   const sendPrompt = async () => {
-    if (!selectedDevice || !message.trim()) return;
+    if (!connectedTarget || !message.trim()) return;
     const text = message.trim();
     const correlationId = randomId();
     setMessage("");
@@ -650,199 +668,172 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
     }
   };
 
-  const selectedTarget = devices.find(item => item.id === selectedDevice);
-  const getConnectionReadiness = () => checkDeviceReadiness({
+  const directory = orderEnrolledDevices(devices, deviceId);
+  const selectedTarget = directory.find(item => item.id === selectedDevice);
+  const freshDirectory = lastSync > 0 && directoryNow - lastSync < 35000;
+  const connectedTarget = Boolean(selectedTarget && !selectedTarget.current && selectedTarget.id !== deviceId
+    && selectedTarget.status === "ONLINE" && freshDirectory);
+  const getConnectionReadiness = (now: number) => attendedReadiness({
     selected: selectedTarget,
     selectedId: selectedDevice,
     controllerId: deviceId,
-    lastDirectorySync: lastSync || 0,
-    now: Date.now(),
-    rtcAvailable: typeof RTCPeerConnection === 'function',
-    sessionActive: Boolean(remoteSessionId || remoteSessionMode || remoteSessionRequest),
+    lastDirectorySync: lastSync,
+    now,
+    rtcAvailable: typeof RTCPeerConnection === "function",
+    sessionActive: Boolean(activeSessionRef.current || inboundRequestRef.current),
   });
-  const connectionReadiness = getConnectionReadiness();
+  const connectionReadiness = getConnectionReadiness(directoryNow);
 
   const startRemoteSession = async () => {
-    const readiness = getConnectionReadiness();
-    if (!readiness.ready || busy) {
+    const readiness = getConnectionReadiness(Date.now());
+    if (!readiness.ready || busy || !selectedTarget) {
       if (!busy) setError(readiness.detail);
       return;
     }
     const sessionId = "sess_" + randomId();
-    const isDesktopAgent = readiness.kind === "desktop";
+    const peerId = selectedTarget.id;
+    activeSessionRef.current = { id: sessionId, peerId };
+    setRemoteSessionId(sessionId);
+    setRemoteSessionPeerId(peerId);
+    setRemoteSessionMode("controller");
+    setRemoteSessionStatus("Requesting a screen view…");
     setBusy(true);
     setError("");
+    const isCurrent = () => activeSessionRef.current?.id === sessionId;
     try {
       const iceServers = await loadIceServers();
+      if (!isCurrent()) return;
       const peer = new RTCPeerConnection({ iceServers });
       peerConnectionsRef.current.set(sessionId, peer);
-      setRemoteSessionId(sessionId);
-      setRemoteSessionPeerId(selectedDevice);
-      setRemoteSessionMode("controller");
-      setRemoteSessionStatus(isDesktopAgent ? "Connecting to enrolled desktop agent…" : "Calling device · waiting for approval");
+      // A view-only offer needs a video media section and deliberately no input channel.
+      peer.addTransceiver("video", { direction: "recvonly" });
       peer.ontrack = event => {
-        const stream = event.streams?.[0];
-        if (stream) {
-          setRemoteStream(stream);
-          setRemoteSessionStatus(isDesktopAgent ? "LIVE · FULL DESKTOP CONNECTED" : "LIVE · ADVIS TAB CONNECTED");
-        }
+        if (!isCurrent() || event.track.kind !== "video") return;
+        setRemoteStream(event.streams[0] || new MediaStream([event.track]));
+        event.track.addEventListener("ended", () => {
+          if (!isCurrent()) return;
+          closeRemotePeer(sessionId);
+          setError("The other device stopped sharing its screen.");
+          void sendRtcSignal(peerId, sessionId, "END").catch(() => {});
+        }, { once: true });
       };
-      const connectionTimeout = window.setTimeout(() => {
-        const activePeer = peerConnectionsRef.current.get(sessionId);
-        if (activePeer && activePeer.connectionState !== "connected") {
-          setError("The remote device did not establish a direct connection within 45 seconds. Its agent may be offline, or the network may require a TURN relay that is not configured.");
-          addActivity("REMOTE SESSION TIMED OUT", "No direct WebRTC path was established before the connection deadline.");
-          void sendRtcSignal(selectedDevice, sessionId, "END", { reason: "Connection timed out before WebRTC became connected." }).catch(() => {});
-          closeRemotePeer(sessionId);
-        }
-      }, 45000);
-      connectionTimeoutsRef.current.set(sessionId, connectionTimeout);
-
       peer.onconnectionstatechange = () => {
-        if (peer.connectionState === "connected") {
-          const timeout = connectionTimeoutsRef.current.get(sessionId);
-          if (timeout !== undefined) {
-            window.clearTimeout(timeout);
-            connectionTimeoutsRef.current.delete(sessionId);
-          }
-          setRemoteSessionStatus(isDesktopAgent ? "Secure peer connected · waiting for desktop video" : "Secure peer connected · waiting for ADVIS tab video");
-        } else if (peer.connectionState === "failed") {
-          setError("The WebRTC connection failed. The school or host network may be blocking direct peer traffic; STUN alone cannot relay the desktop stream.");
-          addActivity("REMOTE SESSION FAILED", "ICE connectivity checks did not find a working direct path.");
-          void sendRtcSignal(selectedDevice, sessionId, "END", { reason: "The WebRTC peer connection failed." }).catch(() => {});
+        if (!isCurrent()) return;
+        if (peer.connectionState === "failed" || peer.connectionState === "closed") {
           closeRemotePeer(sessionId);
+          setError("The screen connection failed. The two browsers may need a configured TURN relay.");
+          void sendRtcSignal(peerId, sessionId, "END").catch(() => {});
         } else if (peer.connectionState === "disconnected") {
           setRemoteSessionStatus("Connection interrupted · attempting recovery");
         }
       };
-      const channel = peer.createDataChannel("advis-remote-input");
-      controlChannelsRef.current.set(sessionId, channel);
-      const offer = await peer.createOffer();
-      await peer.setLocalDescription(offer);
+      const timeout = window.setTimeout(() => {
+        if (!isCurrent()) return;
+        closeRemotePeer(sessionId);
+        setError("No video arrived within 45 seconds. The target may not have approved sharing or the network may need a relay.");
+        addActivity("SCREEN VIEW TIMED OUT", "No display stream arrived before the connection deadline.");
+        void sendRtcSignal(peerId, sessionId, "END").catch(() => {});
+      }, 45000);
+      connectionTimeoutsRef.current.set(sessionId, timeout);
+      await peer.setLocalDescription(await peer.createOffer());
       await waitForIceGatheringComplete(peer);
-      await sendRtcSignal(selectedDevice, sessionId, "OFFER", { sdp: peer.localDescription?.sdp || "" });
-      addActivity("REMOTE SESSION REQUESTED", isDesktopAgent ? "Connecting to " + (selectedTarget?.name || "the enrolled desktop agent") + " using its local unattended-access setting." : "Waiting for " + (selectedTarget?.name || "the selected device") + " to approve screen sharing.");
+      if (!isCurrent()) return;
+      setRemoteSessionStatus("Waiting for the other device to approve");
+      await sendRtcSignal(peerId, sessionId, "OFFER", { sdp: peer.localDescription?.sdp || "", scope: "VIEW_ONLY" });
+      if (!isCurrent()) {
+        void sendRtcSignal(peerId, sessionId, "END").catch(() => {});
+        return;
+      }
+      addActivity("SCREEN VIEW REQUESTED", "Waiting for " + selectedTarget.name + " to approve.");
     } catch (e: any) {
-      closeRemotePeer(sessionId);
-      setError(e.message || "Could not start the remote session.");
+      if (isCurrent()) {
+        closeRemotePeer(sessionId);
+        setError(e.message || "Could not request a screen view.");
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const approveRemoteSession = async () => {
-    if (!remoteSessionRequest) return;
-    const request = remoteSessionRequest;
+    const request = inboundRequestRef.current;
+    if (!request || activeSessionRef.current) return;
+    const { sessionId, fromDeviceId } = request;
+    activeSessionRef.current = { id: sessionId, peerId: fromDeviceId };
+    const isCurrent = () => activeSessionRef.current?.id === sessionId;
+    setRemoteSessionId(sessionId);
+    setRemoteSessionMode("sharing");
+    setRemoteSessionPeerId(fromDeviceId);
+    setRemoteSessionStatus("Choose what to share in this browser");
     setBusy(true);
     setError("");
     try {
       if (!navigator.mediaDevices?.getDisplayMedia) {
         throw new Error("This browser cannot share a screen. Open ADVIS in a current browser over HTTPS.");
       }
-      // The user must choose the ADVIS tab in the browser's native screen-share prompt.
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      if (!isCurrent()) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       activeShareRef.current = stream;
+      const video = stream.getVideoTracks()[0];
+      if (!video) throw new Error("The browser did not supply a video display.");
+      const displaySurface = video.getSettings().displaySurface;
       const iceServers = await loadIceServers();
+      if (!isCurrent()) return;
       const peer = new RTCPeerConnection({ iceServers });
-      peerConnectionsRef.current.set(request.sessionId, peer);
-      stream.getTracks().forEach(track => {
-        peer.addTrack(track, stream);
-        track.addEventListener("ended", () => {
-          void sendRtcSignal(request.fromDeviceId, request.sessionId, "END");
-          closeRemotePeer(request.sessionId);
-        }, { once: true });
-      });
-      peer.ondatachannel = event => {
-        controlChannelsRef.current.set(request.sessionId, event.channel);
-        attachRemoteInputChannel(event.channel);
-      };
+      peerConnectionsRef.current.set(sessionId, peer);
+      peer.addTrack(video, stream);
+      video.addEventListener("ended", () => {
+        if (!isCurrent()) return;
+        closeRemotePeer(sessionId);
+        void sendRtcSignal(fromDeviceId, sessionId, "END").catch(() => {});
+      }, { once: true });
+      peer.ondatachannel = event => event.channel.close();
       peer.onconnectionstatechange = () => {
         if (peer.connectionState === "failed" || peer.connectionState === "closed") {
-          closeRemotePeer(request.sessionId);
+          closeRemotePeer(sessionId);
+          void sendRtcSignal(fromDeviceId, sessionId, "END").catch(() => {});
         }
       };
       await peer.setRemoteDescription({ type: "offer", sdp: request.sdp });
-      const answer = await peer.createAnswer();
-      await peer.setLocalDescription(answer);
+      await peer.setLocalDescription(await peer.createAnswer());
       await waitForIceGatheringComplete(peer);
-      await sendRtcSignal(request.fromDeviceId, request.sessionId, "ANSWER", { sdp: peer.localDescription?.sdp || "" });
+      if (!isCurrent()) return;
+      await sendRtcSignal(fromDeviceId, sessionId, "ANSWER", {
+        sdp: peer.localDescription?.sdp || "", displaySurface, scope: "VIEW_ONLY",
+      });
+      if (!isCurrent()) return;
+      inboundRequestRef.current = null;
       setRemoteSessionRequest(null);
-      setRemoteSessionId(request.sessionId);
-      setRemoteSessionPeerId(request.fromDeviceId);
-      setRemoteSessionMode("sharing");
-      setRemoteSessionStatus("Sharing ADVIS tab · connected when controller joins");
-      addActivity("SCREEN SHARE APPROVED", "You approved a live session. Stop sharing from this panel at any time.");
+      setRemoteSessionStatus("Sharing: " + displayScopeLabel(displaySurface));
+      addActivity("SCREEN SHARE APPROVED", "You approved a view-only share. Stop sharing at any time.");
     } catch (e: any) {
-      if (activeShareRef.current) {
-        activeShareRef.current.getTracks().forEach(track => track.stop());
-        activeShareRef.current = null;
+      if (isCurrent()) {
+        closeRemotePeer(sessionId);
+        setError(e.message || "Screen sharing was not started.");
+        void sendRtcSignal(fromDeviceId, sessionId, "END").catch(() => {});
       }
-      await sendRtcSignal(request.fromDeviceId, request.sessionId, "END").catch(() => {});
-      setError(e.message || "Screen sharing was not started.");
-      setRemoteSessionRequest(null);
     } finally {
       setBusy(false);
     }
   };
 
-  const rejectRemoteSession = async () => {
-    if (!remoteSessionRequest) return;
-    const request = remoteSessionRequest;
-    await sendRtcSignal(request.fromDeviceId, request.sessionId, "END", { reason: "Rejected on target device." }).catch(() => {});
-    setRemoteSessionRequest(null);
-    addActivity("REMOTE SESSION REJECTED", request.fromDeviceName);
+  const rejectRemoteSession = () => {
+    const request = inboundRequestRef.current;
+    if (!request) return;
+    closeRemotePeer(request.sessionId);
+    void sendRtcSignal(request.fromDeviceId, request.sessionId, "END").catch(() => {});
+    addActivity("SCREEN VIEW DECLINED", request.fromDeviceName);
   };
 
-  const stopRemoteSession = async () => {
-    const sessionId = remoteSessionId;
-    if (!sessionId) return;
-    const targetId = remoteSessionPeerId;
-    if (targetId && !targetId.startsWith("tab:")) {
-      await sendRtcSignal(targetId, sessionId, "END").catch(() => {});
-    }
-    closeRemotePeer(sessionId);
-    addActivity("REMOTE SESSION STOPPED", "This ADVIS tab ended the remote session.");
-  };
-
-  const sendRemotePointer = (event: React.PointerEvent<HTMLDivElement>, kind: "pointer" | "click") => {
-    const channel = controlChannelsRef.current.get(remoteSessionId);
-    if (!channel || channel.readyState !== "open") return;
-
-    // The video uses object-contain. Translate pointer coordinates into the
-    // actual displayed screen image, not the surrounding letterbox area.
-    const rect = event.currentTarget.getBoundingClientRect();
-    const video = remoteVideoRef.current;
-    const sourceWidth = video?.videoWidth || rect.width;
-    const sourceHeight = video?.videoHeight || rect.height;
-    const scale = Math.min(rect.width / Math.max(1, sourceWidth), rect.height / Math.max(1, sourceHeight));
-    const renderedWidth = sourceWidth * scale;
-    const renderedHeight = sourceHeight * scale;
-    const imageLeft = rect.left + (rect.width - renderedWidth) / 2;
-    const imageTop = rect.top + (rect.height - renderedHeight) / 2;
-    const localX = event.clientX - imageLeft;
-    const localY = event.clientY - imageTop;
-    if (localX < 0 || localY < 0 || localX > renderedWidth || localY > renderedHeight) return;
-
-    const x = Math.max(0, Math.min(1, localX / Math.max(1, renderedWidth)));
-    const y = Math.max(0, Math.min(1, localY / Math.max(1, renderedHeight)));
-    channel.send(JSON.stringify({
-      kind, x, y,
-      ...(kind === "click" ? { button: event.button === 2 ? "right" : "left" } : {})
-    }));
-  };
-
-  const sendRemoteKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const channel = controlChannelsRef.current.get(remoteSessionId);
-    if (!channel || channel.readyState !== "open") return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const supportedKeys = [
-      "Backspace", "Enter", "Tab", "Escape", "ArrowUp", "ArrowDown",
-      "ArrowLeft", "ArrowRight", "Delete", "Home", "End", "PageUp", "PageDown", " "
-    ];
-    if (event.key.length === 1 || supportedKeys.includes(event.key)) {
-      event.preventDefault();
-      channel.send(JSON.stringify({ kind: "key", key: event.key }));
-    }
+  const stopRemoteSession = () => {
+    const session = activeSessionRef.current;
+    if (!session) return;
+    closeRemotePeer(session.id);
+    void sendRtcSignal(session.peerId, session.id, "END").catch(() => {});
+    addActivity("SCREEN SESSION STOPPED", "This browser ended the screen session.");
   };
 
   const sendTabControl = () => {
@@ -875,6 +866,7 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
       sendTabControl();
       return;
     }
+    if (!connectedTarget) return;
     const payload = controlAction === "DISPLAY_MODEL"
       ? { action: controlAction, modelId }
       : controlAction === "SET_MODE"
@@ -924,6 +916,13 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
   };
 
   const disconnect = () => {
+    stopRemoteSession();
+    const request = inboundRequestRef.current;
+    if (request) closeRemotePeer(request.sessionId);
+    setLastSync(0);
+    setArchive([]);
+    setArchiveOpen(false);
+    setSelectedDevice("");
     localStorage.removeItem(NETWORK_KEY);
     localStorage.removeItem("advis_network_secret");
     localStorage.removeItem(TOKEN_KEY);
@@ -933,7 +932,31 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
     addActivity("DEVICE DISCONNECTED", "This browser has removed its local network credentials. The owner should revoke it to invalidate the server token.");
   };
 
-  if (!visible) return null;
+  const incomingViewRequest = remoteSessionRequest && (
+    <section aria-label="Incoming screen view request" className="grid gap-3 rounded-xl border border-amber-400/40 bg-slate-950 p-4">
+      <h4 className="flex items-center gap-2 font-semibold text-amber-200"><MonitorPlay size={17} aria-hidden="true" /> Incoming screen view</h4>
+      <p className="text-sm text-slate-100">{remoteSessionRequest.fromDeviceName} can view only what you choose to share. The browser will ask you to select a screen, window, or tab.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={approveRemoteSession} className="min-h-11 rounded border border-green-400/40 bg-green-500/15 px-3 text-sm text-green-100 disabled:opacity-50">Choose screen to share</button>
+        <button type="button" disabled={busy} onClick={rejectRemoteSession} className="min-h-11 rounded border border-red-400/40 px-3 text-sm text-red-100 disabled:opacity-50">Decline</button>
+      </div>
+    </section>
+  );
+  const sessionStatusPanel = remoteSessionStatus && (remoteSessionMode !== "controller" || !remoteStream || !visible) && (
+    <section aria-label="Screen session status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-slate-950 p-3">
+      <span role="status" className="text-sm text-cyan-50">{remoteSessionStatus}</span>
+      {remoteSessionMode && <button type="button" onClick={stopRemoteSession} className="min-h-10 rounded border border-red-400/40 px-3 text-sm text-red-100">
+        {remoteSessionMode === "sharing" ? "Stop sharing" : "Cancel / stop viewing"}
+      </button>}
+    </section>
+  );
+
+  if (!visible) return incomingViewRequest || sessionStatusPanel ? (
+    <aside aria-label="ADVIS screen sharing" className="pointer-events-auto fixed right-3 top-16 z-50 grid w-[min(24rem,calc(100vw-1.5rem))] gap-2">
+      {incomingViewRequest}
+      {sessionStatusPanel}
+    </aside>
+  ) : null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 pointer-events-auto">
@@ -942,7 +965,7 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h3 className="text-cyan-300 font-bold tracking-widest">ADVIS GLOBAL DEVICE NETWORK</h3>
-          <p className="text-[11px] text-cyan-500/60 mt-1">Encrypted credentials · worldwide presence · consent-based control</p>
+          <p className="text-[11px] text-cyan-500/60 mt-1">Private device directory · attended screen viewing</p>
         </div>
         <span className={networkId && deviceToken ? "text-green-300 text-[10px] border border-green-400/30 bg-green-400/10 px-2 py-1 rounded" : "text-amber-300 text-[10px] border border-amber-400/30 bg-amber-400/10 px-2 py-1 rounded"}>
           {networkId && deviceToken ? "NETWORK LINKED" : "NOT CONNECTED"}
@@ -950,8 +973,8 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
       </div>
 
       <div className="bg-black/40 border border-cyan-500/20 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
-        <label className="text-[10px] tracking-widest text-cyan-400 shrink-0">THIS DEVICE NAME</label>
-        <input value={deviceName} onChange={event => setDeviceName(event.target.value.slice(0, 48))} onBlur={() => setDeviceName(value => value.trim() || deviceLabel())} maxLength={48} placeholder="Give this device a name" className="flex-1 min-w-0 bg-slate-950 border border-cyan-500/30 rounded-lg px-3 py-2 text-xs text-cyan-100 outline-none focus:border-cyan-300"/>
+        <label htmlFor="advis-device-name" className="text-[10px] tracking-widest text-cyan-400 shrink-0">THIS DEVICE NAME</label>
+        <input id="advis-device-name" value={deviceName} onChange={event => setDeviceName(event.target.value.slice(0, 48))} onBlur={() => setDeviceName(value => value.trim() || deviceLabel())} maxLength={48} placeholder="Give this device a name" className="flex-1 min-w-0 bg-slate-950 border border-cyan-500/30 rounded-lg px-3 py-2 text-xs text-cyan-100 outline-none focus:border-cyan-300"/>
         <span className="text-[10px] text-cyan-500/60">Auto-saved · synced to your trusted devices</span>
       </div>
 
@@ -965,45 +988,78 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
       )}
       {error && <div className="p-3 rounded border border-red-400/30 bg-red-950/40 text-red-200 text-xs flex gap-2"><AlertTriangle size={16}/>{error}<button className="ml-auto" onClick={() => setError("")}><X size={14}/></button></div>}
 
-      <div className="bg-black/50 border border-cyan-500/20 rounded-xl p-4 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h4 className="text-cyan-300 text-xs tracking-widest">OPEN ADVIS BROWSER TABS</h4>
-            <p className="text-[10px] text-cyan-500/60 mt-1">Tabs on this browser and this ADVIS address appear automatically.</p>
-          </div>
-          <span className="text-[10px] text-green-300">{localTabs.length} ONLINE</span>
+      {networkId && deviceToken ? <section aria-labelledby="advis-private-device-list" className="rounded-xl border border-cyan-500/30 bg-black/50 p-4">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h4 id="advis-private-device-list" className="text-sm font-semibold text-cyan-100">Enrolled devices</h4>
+          <span className="text-xs text-cyan-100/75">{freshDirectory
+            ? `${directory.filter(device => device.status === "ONLINE").length} online · ${directory.filter(device => device.status === "OFFLINE").length} offline`
+            : lastSync ? "Directory needs a refresh" : "Checking private directory…"}</span>
         </div>
-        <div className="space-y-2">
-          {localTabs.map(tab => (
-            <button key={tab.id} onClick={() => setSelectedDevice("tab:" + tab.id)} className={"w-full flex items-center justify-between gap-3 p-3 rounded border text-left " + (selectedDevice === "tab:" + tab.id ? "border-cyan-300/60 bg-cyan-500/10" : "border-cyan-500/15 bg-slate-950/60")}>
-              <span className="flex items-center gap-3 min-w-0">
-                <Monitor size={18} className="text-cyan-300"/>
-                <span className="min-w-0">
-                  <span className="block text-xs text-cyan-100 truncate">{tab.name}</span>
-                  <span className="block text-[10px] text-cyan-500/60">Same browser · ADVIS tab</span>
-                </span>
-              </span>
-              <span className="text-[9px] text-green-300">ONLINE</span>
+        <p className="mb-3 text-xs text-slate-300">Choose a device to view its options. Previously seen devices stay here while they are enrolled, even when offline.</p>
+        <div className="grid items-start gap-3 md:grid-cols-2">
+          {directory.length ? <ul aria-label="Private device directory" className="space-y-2">
+            {directory.map(device => {
+              const isCurrent = device.current || device.id === deviceId;
+              const kind = deviceKind(device);
+              return <li key={device.id} className={"flex min-w-0 items-center gap-2 rounded-lg border " +
+                (selectedDevice === device.id ? "border-cyan-300/60 bg-cyan-500/10" : "border-cyan-500/20 bg-slate-950/70")}>
+                <button type="button" aria-controls="advis-selected-device" aria-pressed={selectedDevice === device.id} onClick={() => {
+                  setSelectedDevice(device.id);
+                  if (window.matchMedia("(max-width: 767px)").matches) {
+                    requestAnimationFrame(() => selectedDevicePanel.current?.scrollIntoView({ block: "nearest" }));
+                  }
+                }} className="flex min-h-16 min-w-0 flex-1 items-center gap-2 rounded-lg p-3 text-left focus-visible:outline-2 focus-visible:outline-cyan-300">
+                  {/Android|iPhone|iPad/i.test(device.platform) ? <Smartphone size={18} aria-hidden="true" className="shrink-0 text-cyan-300" /> :
+                    <Monitor size={18} aria-hidden="true" className="shrink-0 text-cyan-300" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-sm font-medium text-cyan-50">{device.name}{isCurrent ? " (this browser)" : ""}</span>
+                    <span className="block text-xs text-slate-300">{kind === "desktop" ? "Desktop Agent" : kind === "tab" ? "ADVIS browser" : "ADVIS device"} · Last seen: {deviceTimestamp(device.lastSeen)}</span>
+                  </span>
+                  <span className={freshDirectory && device.status === "ONLINE" ? "shrink-0 text-xs text-green-300" : "shrink-0 text-xs text-slate-300"}>
+                    {freshDirectory ? (device.status === "ONLINE" ? "Online" : "Offline") : "Not verified"}
+                  </span>
+                </button>
+                {ownerToken && !isCurrent && <button type="button" aria-label={"Revoke " + device.name}
+                  disabled={busy} onClick={() => revokeDevice(device.id)}
+                  className="mr-2 min-h-10 shrink-0 rounded border border-red-400/30 px-2 text-xs text-red-200 hover:bg-red-500/10 disabled:opacity-40">Revoke</button>}
+              </li>;
+            })}
+          </ul> : <p className="rounded-lg border border-cyan-500/20 p-3 text-sm text-slate-300">
+            {lastSync ? "No devices were returned for this private network." : "Waiting for the authenticated device list."}</p>}
+          <div ref={selectedDevicePanel} id="advis-selected-device" aria-label="Selected device" className="rounded-lg border border-cyan-500/25 bg-slate-950/75 p-3">
+            <p className="break-words text-base font-semibold text-cyan-50">{selectedTarget?.name || "No device selected"}</p>
+            {selectedTarget && <p className="mt-1 break-words text-xs text-slate-300">{selectedTarget.platform} · Enrolled: {deviceTimestamp(selectedTarget.createdAt)}</p>}
+            <p className="mt-3 text-sm font-medium text-cyan-100">{connectionReadiness.label}</p>
+            <p id="advis-connection-readiness" className="mt-1 text-xs text-slate-200">{connectionReadiness.detail}</p>
+            <button type="button" aria-describedby="advis-connection-readiness" onClick={startRemoteSession}
+              disabled={!connectionReadiness.ready || busy}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-cyan-300/50 bg-cyan-500/20 px-3 py-2 text-sm font-medium text-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50">
+              <MonitorPlay size={16} aria-hidden="true" /> Request screen view
             </button>
-          ))}
-          {!localTabs.length && <p className="text-xs text-cyan-500/60">No other ADVIS tabs detected. Open ADVIS in another tab to see it here.</p>}
+          </div>
         </div>
-        <div className="grid md:grid-cols-2 gap-3">
-          <select value={controlAction} onChange={e => setControlAction(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs">
-            <option value="DISPLAY_MODEL">Display a 3D model</option>
-            <option value="CLOSE_MODEL">Close current model</option>
-            <option value="SET_MODE">Set spatial mode</option>
-            <option value="OPEN_VIEW">Open an ADVIS panel</option>
-            <option value="SPEAK">Speak a message</option>
-          </select>
-          {controlAction === "DISPLAY_MODEL" && <input value={modelId} onChange={e => setModelId(e.target.value)} placeholder="Model ID (e.g. v8_engine)" className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"/>}
-          {controlAction === "SET_MODE" && <select value={spatialMode} onChange={e => setSpatialMode(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"><option>INSPECTION</option><option>SHOWCASE</option><option>DEMO</option><option>EXPLODED</option></select>}
-          {controlAction === "OPEN_VIEW" && <select value={targetView} onChange={e => setTargetView(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"><option value="home">Home</option><option value="memory">Memory</option><option value="history">History</option><option value="projects">Projects</option><option value="devices">Devices</option><option value="status">System Status</option><option value="settings">Settings</option></select>}
-          {controlAction === "SPEAK" && <input value={speakText} onChange={e => setSpeakText(e.target.value)} maxLength={500} placeholder="Text for the other tab to speak" className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"/>}
-          <button onClick={sendControl} disabled={!selectedDevice.startsWith("tab:")} className="bg-cyan-500/15 border border-cyan-400/40 rounded p-2 text-xs disabled:opacity-40">REQUEST TAB CONTROL</button>
-        </div>
-        <p className="text-[10px] text-cyan-500/60">The other tab must approve before its ADVIS interface responds. This first stage controls ADVIS inside the tab, not the browser chrome or the whole operating system.</p>
-      </div>
+        {ownerToken && <details onToggle={event => setArchiveOpen(event.currentTarget.open)} className="mt-4 rounded-lg border border-cyan-500/20 p-3">
+          <summary className="cursor-pointer text-sm font-medium text-cyan-100">Previously revoked devices</summary>
+          <p className="mt-2 text-xs text-slate-300">This history includes revocations recorded after archiving was enabled. These devices cannot be selected or connected.</p>
+          {archiveOpen && (archiveStatus === "loading" ? <p role="status" className="mt-2 text-xs text-slate-300">Checking owner-only history…</p> :
+            archiveStatus === "unavailable" ? <p className="mt-2 text-xs text-slate-300">Revoked-device history is unavailable on this deployment.</p> :
+            archive.length ? <ul aria-label="Revoked device history" className="mt-2 space-y-2">
+              {archive.map(device => <li key={device.id + ":" + device.revokedAt} className="border-t border-cyan-500/15 pt-2">
+                <span className="block break-words text-sm text-slate-100">{device.name} · Revoked</span>
+                <span className="block break-words text-xs text-slate-300">{device.platform} · Last seen: {deviceTimestamp(device.lastSeen)} · Revoked: {deviceTimestamp(device.revokedAt)}</span>
+              </li>)}
+            </ul> : <p className="mt-2 text-xs text-slate-300">No archived revocations.</p>)}
+        </details>}
+        {ownerToken && directory.some(device => !device.current && device.id !== deviceId) &&
+          <button onClick={revokeAllMembers} className="mt-3 rounded border border-red-400/30 px-3 py-2 text-xs text-red-200">Revoke all member devices</button>}
+        {!ownerToken && <div className="mt-3">
+          <button onClick={revokeThisBrowser} disabled={busy} className="rounded border border-red-400/30 px-3 py-2 text-xs text-red-200 disabled:opacity-50">Remove this browser from my network</button>
+          <p className="mt-1 text-xs text-slate-300">Use this before leaving a shared computer to revoke its saved authorization.</p>
+        </div>}
+      </section> : <section className="rounded-xl border border-cyan-500/30 bg-black/50 p-4">
+        <h4 className="text-sm font-semibold text-cyan-100">Enrolled devices</h4>
+        <p className="mt-1 text-xs text-slate-300">This browser is not enrolled. Join your private device network below to see its current and offline devices.</p>
+      </section>}
 
       {!networkId || !deviceToken ? (
         <div className="bg-black/50 border border-cyan-500/20 rounded-xl p-5 flex flex-col gap-3">
@@ -1017,7 +1073,7 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
           ) : (
             <>
               <div className="flex items-center gap-2 text-cyan-300"><Radio size={18}/> CONNECT THIS ADVIS DEVICE</div>
-              <p className="text-xs text-cyan-100/70 leading-relaxed">Open ADVIS in any modern browser to use it as a remote controller—no client installation and no conventional account login. Enroll this browser once with an invitation from your owner device. After enrollment, your online personal devices appear here automatically. On shared computers, revoke the browser device when you finish.</p>
+              <p className="text-xs text-cyan-100/80 leading-relaxed">Enroll this browser with a one-time invitation from your owner device to see your private device list. If this is your first device, create a private network. No ADVIS account is needed.</p>
               <input value={inviteInput} onChange={event => setInviteInput(event.target.value)} placeholder="Paste your trusted ADVIS invitation link here" className="bg-slate-950 border border-cyan-500/30 rounded-lg p-3 text-xs outline-none focus:border-cyan-300"/>
               <div className="grid sm:grid-cols-2 gap-2">
                 <button disabled={busy || !inviteInput.trim()} onClick={() => joinNetwork(inviteInput)} className="bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 rounded p-3 text-xs tracking-widest disabled:opacity-40">{busy ? "CONNECTING..." : "ENROLL THIS BROWSER"}</button>
@@ -1057,41 +1113,6 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
             </div>
           </div>
 
-          <div className="bg-black/50 border border-cyan-500/20 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-cyan-300 text-xs tracking-widest">ENROLLED ADVIS DEVICES</h4>
-              <span className="text-[10px] text-cyan-500/60">{devices.filter(d => d.status === "ONLINE").length} ONLINE</span>
-            </div>
-            <div className="space-y-2">
-              {devices.map(device => (
-                <div key={device.id} className={"w-full flex items-center justify-between gap-3 p-3 rounded border " + (selectedDevice === device.id ? "border-cyan-300/60 bg-cyan-500/10" : "border-cyan-500/15 bg-slate-950/60")}>
-                  <button onClick={() => setSelectedDevice(device.id)} className="flex flex-1 items-center justify-between gap-3 text-left min-w-0">
-                    <span className="flex items-center gap-3 min-w-0">
-                      {device.platform.match(/Android|iPhone|iPad/i) ? <Smartphone size={18} className="text-cyan-300"/> : <Monitor size={18} className="text-cyan-300"/>}
-                      <span className="min-w-0">
-                        <span className="block text-xs text-cyan-100 truncate">{device.name} {device.current ? "(THIS DEVICE)" : ""} {device.role === "OWNER" ? "· OWNER" : ""}</span>
-                        <span className="block text-[10px] text-cyan-500/60 truncate">{device.platform}</span>
-                        <span className="block text-[9px] text-cyan-300/60 truncate">
-                          {deviceKind(device) === "desktop"
-                            ? "DESKTOP AGENT" + (device.agentVersion && device.agentVersion !== "web" && device.agentVersion !== "unknown" ? " · " + device.agentVersion : "")
-                            : deviceKind(device) === "tab" ? "BROWSER CLIENT · TAB ONLY" : "SHARING NOT ADVERTISED"}
-                        </span>
-                      </span>
-                    </span>
-                    <span className={"text-[9px] shrink-0 " + (device.status === "ONLINE" ? "text-green-300" : "text-slate-500")}>{device.status}</span>
-                  </button>
-                  {ownerToken && !device.current && <button onClick={() => revokeDevice(device.id)} className="text-[9px] text-red-300 border border-red-400/25 rounded px-2 py-1">REVOKE</button>}
-                </div>
-              ))}
-              {!devices.length && <p className="text-xs text-cyan-500/50">Waiting for enrolled devices...</p>}
-              {ownerToken && devices.some(device => !device.current) && <button onClick={revokeAllMembers} className="mt-3 text-[10px] text-red-300 border border-red-400/30 rounded px-3 py-2">REVOKE ALL MEMBER DEVICES</button>}
-              {networkId && deviceToken && !ownerToken && <div className="mt-3 flex flex-col items-start gap-2">
-                <button onClick={revokeThisBrowser} disabled={busy} className="text-[10px] text-red-300 border border-red-400/30 rounded px-3 py-2 disabled:opacity-50">REMOVE THIS BROWSER FROM MY NETWORK</button>
-                <p className="text-[10px] text-cyan-500/60">Use this before leaving a shared or school computer. Its saved authorization will be revoked server-side.</p>
-              </div>}
-            </div>
-          </div>
-
           <div className="grid md:grid-cols-2 gap-4">
             <div className="bg-black/50 border border-cyan-500/20 rounded-xl p-4 flex flex-col gap-3">
               <h4 className="text-cyan-300 text-xs tracking-widest">SEND A MESSAGE</h4>
@@ -1100,7 +1121,7 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
                 {devices.filter(d => d.id !== deviceId && d.status === "ONLINE").map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
               <textarea value={message} onChange={e => setMessage(e.target.value)} rows={3} placeholder="Ask the other ADVIS instance to do something..." className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs resize-y outline-none focus:border-cyan-300"/>
-              <button onClick={sendPrompt} disabled={!selectedDevice || !message.trim()} className="flex justify-center items-center gap-2 bg-cyan-500/15 border border-cyan-400/40 rounded p-2 text-xs disabled:opacity-40"><Send size={14}/> SEND TO DEVICE</button>
+              <button onClick={sendPrompt} disabled={!connectedTarget || !message.trim()} className="flex justify-center items-center gap-2 bg-cyan-500/15 border border-cyan-400/40 rounded p-2 text-xs disabled:opacity-40"><Send size={14}/> SEND TO DEVICE</button>
             </div>
             <div className="bg-black/50 border border-cyan-500/20 rounded-xl p-4 flex flex-col gap-3">
               <h4 className="text-cyan-300 text-xs tracking-widest">REMOTE ADVIS CONTROL</h4>
@@ -1115,80 +1136,87 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
               {controlAction === "SET_MODE" && <select value={spatialMode} onChange={e => setSpatialMode(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"><option>INSPECTION</option><option>SHOWCASE</option><option>DEMO</option><option>EXPLODED</option></select>}
               {controlAction === "OPEN_VIEW" && <select value={targetView} onChange={e => setTargetView(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"><option value="home">Home</option><option value="memory">Memory</option><option value="history">History</option><option value="projects">Projects</option><option value="devices">Devices</option><option value="status">System Status</option><option value="settings">Settings</option></select>}
               {controlAction === "SPEAK" && <input value={speakText} onChange={e => setSpeakText(e.target.value)} maxLength={500} placeholder="Text for the other device to speak" className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"/>}
-              <button onClick={sendControl} disabled={!selectedDevice || selectedDevice === deviceId} className="bg-cyan-500/15 border border-cyan-400/40 rounded p-2 text-xs disabled:opacity-40">REQUEST REMOTE ACTION</button>
+              <button onClick={sendControl} disabled={!connectedTarget} className="bg-cyan-500/15 border border-cyan-400/40 rounded p-2 text-xs disabled:opacity-40">REQUEST REMOTE ACTION</button>
               <p className="text-[10px] text-cyan-500/60">The receiving device must approve each ADVIS action before it executes.</p>
-              <div className="rounded-lg border border-cyan-500/20 p-3 text-xs" aria-live="polite">
-                <p className="font-semibold text-cyan-100">{connectionReadiness.label}</p>
-                <p id="advis-connection-readiness" className="mt-1 text-cyan-100/75">{connectionReadiness.detail}</p>
-              </div>
-              <button type="button" aria-describedby="advis-connection-readiness" onClick={startRemoteSession}
-                disabled={!connectionReadiness.ready || busy}
-                className="flex items-center justify-center gap-2 rounded border border-cyan-300/50 bg-cyan-500/20 p-3 text-xs tracking-widest disabled:opacity-40">
-                <MonitorPlay size={15} aria-hidden="true" />
-                {busy ? "CONNECTING..." : connectionReadiness.kind === "desktop" ? "CONNECT TO DESKTOP" : "START LIVE ADVIS TAB SESSION"}
-              </button>
-              {remoteSessionStatus && (
-                <div className="flex items-center justify-between gap-2 text-[10px] text-cyan-200 border border-cyan-500/20 rounded-lg p-2">
-                  <span>{remoteSessionStatus}</span>
-                  {remoteSessionMode && <button onClick={stopRemoteSession} className="text-red-300 border border-red-400/30 rounded px-2 py-1 shrink-0">STOP {remoteSessionMode === "sharing" ? "SHARING" : "SESSION"}</button>}
-                </div>
-              )}
-              {remoteStream && remoteSessionMode === "controller" && (
-                <div className="fixed inset-0 z-[9999] bg-[#020810] text-cyan-50 p-3 md:p-5 flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-3 border-b border-cyan-400/20 pb-3">
-                    <div className="min-w-0">
-                      <div className="text-[10px] tracking-[0.22em] text-cyan-300">ADVIS · REMOTE WORKSTATION</div>
-                      <div className="text-sm md:text-base font-semibold truncate">
-                        {remoteSessionStatus.includes("FULL DESKTOP") ? "FULL DESKTOP SESSION" : "REMOTE ADVIS TAB SESSION"}
-                      </div>
-                      <div className="text-[10px] text-cyan-400/60 truncate">
-                        {devices.find(item => item.id === remoteSessionPeerId)?.name || "Trusted device"} · {remoteSessionStatus}
-                      </div>
-                    </div>
-                    <button onClick={stopRemoteSession} className="shrink-0 flex items-center gap-2 bg-red-500/10 border border-red-400/50 text-red-200 rounded-lg px-4 py-2 text-xs tracking-widest">
-                      <X size={15}/> DISCONNECT
-                    </button>
-                  </div>
-                  <div className="relative flex-1 min-h-0 rounded-xl overflow-hidden border border-cyan-400/30 bg-black">
-                    <video ref={remoteVideoRef} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-contain bg-black"/>
-                    <div
-                      tabIndex={0}
-                      onPointerDown={event => event.currentTarget.focus()}
-                      onPointerMove={event => sendRemotePointer(event, "pointer")}
-                      onPointerUp={event => sendRemotePointer(event, "click")}
-                      onContextMenu={event => event.preventDefault()}
-                      onKeyDown={sendRemoteKey}
-                      onWheel={event => {
-                        event.preventDefault();
-                        const channel = controlChannelsRef.current.get(remoteSessionId);
-                        if (channel?.readyState === "open") channel.send(JSON.stringify({ kind: "scroll", x: event.deltaX, y: event.deltaY }));
-                      }}
-                      className="absolute inset-0 z-10 cursor-crosshair outline-none"
-                      style={{ touchAction: "none" }}
-                      aria-label="Remote screen control surface"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] text-cyan-500/70">
-                    <span>INPUT: POINTER · KEYBOARD · SCROLL WHERE SUPPORTED</span>
-                    <span>SESSION ACTIVE · TARGET STOP CONTROL AVAILABLE</span>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </>
       )}
 
-      {remoteSessionRequest && (
-        <div className="bg-amber-950/30 border border-amber-400/40 rounded-xl p-4 flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-amber-200"><MonitorPlay size={17}/> LIVE REMOTE SESSION REQUEST</div>
-          <p className="text-xs text-amber-100/80">{remoteSessionRequest.fromDeviceName} wants to view and interact with this ADVIS tab. You choose whether to share it.</p>
-          <p className="text-[10px] text-amber-200/60">The browser will show its own screen-sharing chooser. Select this ADVIS tab. You can stop sharing at any time.</p>
-          <div className="flex gap-2">
-            <button disabled={busy} onClick={approveRemoteSession} className="flex-1 bg-green-500/15 border border-green-400/40 rounded p-2 text-xs disabled:opacity-40"><Check size={14} className="inline mr-1"/> SHARE ADVIS TAB</button>
-            <button disabled={busy} onClick={rejectRemoteSession} className="flex-1 bg-red-500/10 border border-red-400/30 rounded p-2 text-xs disabled:opacity-40"><X size={14} className="inline mr-1"/> REJECT</button>
+      <details className="rounded-xl border border-cyan-500/20 bg-black/50 p-4">
+        <summary className="cursor-pointer text-sm font-medium text-cyan-100">Browser tab shortcuts ({localTabs.length})</summary>
+        <div className="mt-3 grid gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h4 className="text-cyan-300 text-xs tracking-widest">OPEN ADVIS BROWSER TABS</h4>
+            <p className="text-[10px] text-cyan-500/60 mt-1">Tabs on this browser and this ADVIS address appear automatically.</p>
           </div>
+          <span className="text-[10px] text-green-300">{localTabs.length} ONLINE</span>
         </div>
+        <div className="space-y-2">
+          {localTabs.map(tab => (
+            <button key={tab.id} onClick={() => setSelectedDevice("tab:" + tab.id)} className={"w-full flex items-center justify-between gap-3 p-3 rounded border text-left " + (selectedDevice === "tab:" + tab.id ? "border-cyan-300/60 bg-cyan-500/10" : "border-cyan-500/15 bg-slate-950/60")}>
+              <span className="flex items-center gap-3 min-w-0">
+                <Monitor size={18} className="text-cyan-300"/>
+                <span className="min-w-0">
+                  <span className="block text-xs text-cyan-100 truncate">{tab.name}</span>
+                  <span className="block text-[10px] text-cyan-500/60">Same browser · ADVIS tab</span>
+                </span>
+              </span>
+              <span className="text-[9px] text-green-300">ONLINE</span>
+            </button>
+          ))}
+          {!localTabs.length && <p className="text-xs text-cyan-500/60">No other ADVIS tabs detected. Open ADVIS in another tab to see it here.</p>}
+        </div>
+        <div className="grid md:grid-cols-2 gap-3">
+          <select value={controlAction} onChange={e => setControlAction(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs">
+            <option value="DISPLAY_MODEL">Display a 3D model</option>
+            <option value="CLOSE_MODEL">Close current model</option>
+            <option value="SET_MODE">Set spatial mode</option>
+            <option value="OPEN_VIEW">Open an ADVIS panel</option>
+            <option value="SPEAK">Speak a message</option>
+          </select>
+          {controlAction === "DISPLAY_MODEL" && <input value={modelId} onChange={e => setModelId(e.target.value)} placeholder="Model ID (e.g. v8_engine)" className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"/>}
+          {controlAction === "SET_MODE" && <select value={spatialMode} onChange={e => setSpatialMode(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"><option>INSPECTION</option><option>SHOWCASE</option><option>DEMO</option><option>EXPLODED</option></select>}
+          {controlAction === "OPEN_VIEW" && <select value={targetView} onChange={e => setTargetView(e.target.value)} className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"><option value="home">Home</option><option value="memory">Memory</option><option value="history">History</option><option value="projects">Projects</option><option value="devices">Devices</option><option value="status">System Status</option><option value="settings">Settings</option></select>}
+          {controlAction === "SPEAK" && <input value={speakText} onChange={e => setSpeakText(e.target.value)} maxLength={500} placeholder="Text for the other tab to speak" className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"/>}
+          <button onClick={sendControl} disabled={!selectedDevice.startsWith("tab:")} className="bg-cyan-500/15 border border-cyan-400/40 rounded p-2 text-xs disabled:opacity-40">REQUEST TAB CONTROL</button>
+        </div>
+        <p className="text-[10px] text-cyan-500/60">The other tab must approve before its ADVIS interface responds. This first stage controls ADVIS inside the tab, not the browser chrome or the whole operating system.</p>
+      </div>
+      </details>
+
+      {incomingViewRequest}
+      {sessionStatusPanel}
+      {remoteStream && remoteSessionMode === "controller" && (
+        <section aria-label="Live screen viewer" className="fixed inset-0 z-[9999] flex flex-col gap-3 bg-slate-950 p-3 text-cyan-50 md:p-5">
+          <header className="flex flex-wrap items-start justify-between gap-3 border-b border-cyan-400/20 pb-3">
+            <div className="min-w-0">
+              <h4 className="break-words text-base font-semibold">{devices.find(item => item.id === remoteSessionPeerId)?.name || "Trusted device"}</h4>
+              <p className="text-sm text-slate-200">{displayScopeLabel(remoteScope)}</p>
+              <p role="status" className="text-xs text-slate-300">{remoteSessionStatus}</p>
+            </div>
+            <button type="button" onClick={stopRemoteSession} className="flex min-h-11 items-center gap-2 rounded-lg border border-red-400/50 bg-red-500/10 px-4 text-sm text-red-100">
+              <X size={16} aria-hidden="true" /> Stop viewing
+            </button>
+          </header>
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-cyan-400/30 bg-black">
+            <video ref={remoteVideoRef} autoPlay playsInline muted aria-label="Shared screen video"
+              className="absolute inset-0 h-full w-full bg-black object-contain"
+              onPlaying={() => {
+                const active = activeSessionRef.current;
+                if (!active || active.id !== remoteSessionId) return;
+                const timeout = connectionTimeoutsRef.current.get(active.id);
+                if (timeout !== undefined) {
+                  window.clearTimeout(timeout);
+                  connectionTimeoutsRef.current.delete(active.id);
+                  addActivity("SCREEN VIEW LIVE", "Video is playing. This session has no keyboard or pointer access.");
+                }
+                setRemoteSessionStatus("Live video");
+              }} />
+          </div>
+          <p className="text-xs text-slate-300">The host can stop sharing at any time. Keyboard and mouse input are not sent.</p>
+        </section>
       )}
 
       {incoming && (

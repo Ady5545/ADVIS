@@ -1,12 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("advisAgent", Object.freeze({
   getConfig: () => ipcRenderer.invoke("agent:config:get"),
-  getCredentials: () => ipcRenderer.invoke("agent:credentials:get"),
+  enroll: value => ipcRenderer.invoke("agent:network:enroll", value),
+  networkRequest: value => ipcRenderer.invoke("agent:network:request", value),
   saveConfig: value => ipcRenderer.invoke("agent:config:save", value),
   listDisplays: () => ipcRenderer.invoke("agent:displays:list"),
-  startSession: () => ipcRenderer.invoke("agent:session:start"),
+  armCapture: displayId => ipcRenderer.sendSync("agent:capture:arm", displayId),
   stopSession: () => ipcRenderer.invoke("agent:session:stop"),
-  input: value => ipcRenderer.invoke("agent:input", value),
   setAutostart: value => ipcRenderer.invoke("agent:autostart:set", value),
   openPermissions: kind => ipcRenderer.invoke("agent:permissions:open", kind),
   quit: () => ipcRenderer.invoke("agent:quit"),
