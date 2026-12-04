@@ -9,6 +9,7 @@ import { InputArea } from './InputArea';
 import { Sidebar } from './Sidebar';
 import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
+import { useCoreStatus } from './useCoreStatus';
 import { Background } from './Background';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { playStateTransitionSound } from './audioEffects';
@@ -95,6 +96,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 }
 
 export default function App() {
+  const coreStatus = useCoreStatus();
   const [systemState, setSystemState] = useState<SystemState>('ONLINE');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -1052,13 +1054,13 @@ export default function App() {
           
           <div className="flex-1 flex justify-center lg:justify-between relative">
             <div className={`hidden xl:block transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
-              <SystemPanels side="left" handTracking={handTracking} />
+              <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
             <div className={`w-full max-w-[450px] flex flex-col h-full pt-16 lg:pt-0 pb-[140px] md:pb-[120px] transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-16 opacity-0 scale-95 pointer-events-none' : 'transform translate-y-0 opacity-100 scale-100 pointer-events-auto'}`}>
               <ChatPanel messages={messages} systemState={systemState} audioLevel={audioLevel} />
             </div>
             <div className={`hidden xl:block transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
-              <SystemPanels side="right" handTracking={handTracking} />
+              <SystemPanels side="right" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
           </div>
         </div>
@@ -1067,6 +1069,7 @@ export default function App() {
           <InputArea 
             onSend={handleSendMessage} 
             systemState={systemState}
+            coreStatus={coreStatus}
             setSystemState={setSystemState}
             setView={setCurrentView}
             currentView={currentView}

@@ -2,12 +2,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Mic, Send, Paperclip, Settings, X } from 'lucide-react';
 import { SystemState } from './App';
 import { AudioSpectrumBar } from './AudioSpectrumBar';
+import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 import { HandTrackingData } from './useHandTracking';
 
-export function InputArea({ onSend, systemState, setSystemState, setView, currentView, audioLevel = 0, wakeWordEnergy = 0, handTracking }: { 
+export function InputArea({ onSend, systemState, coreStatus, setSystemState, setView, currentView, audioLevel = 0, wakeWordEnergy = 0, handTracking }: {
   onSend: (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null) => void, 
   systemState: SystemState,
+  coreStatus: CoreStatus,
   setSystemState: (state: SystemState) => void,
   setView: (v: string) => void,
   currentView?: string,
@@ -21,31 +23,15 @@ export function InputArea({ onSend, systemState, setSystemState, setView, curren
   const textInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if ((systemState === 'ONLINE' || systemState === 'SPEAKING' || systemState === 'LISTENING') && textInputRef.current) {
-      setTimeout(() => {
-        textInputRef.current?.focus();
-      }, 10);
+    function focusCommand(e: KeyboardEvent) {
+      if (e.key !== '/' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, button, a, [contenteditable]')) return;
+      if (textInputRef.current?.disabled) return;
+      e.preventDefault();
+      textInputRef.current?.focus();
     }
-  }, [systemState]);
-
-  useEffect(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        if (e.target !== textInputRef.current) {
-          return;
-        }
-      }
-
-      if (e.key === '/' || (e.key === 'Enter' && e.target !== textInputRef.current)) {
-        if (e.key === '/') {
-          e.preventDefault();
-        }
-        textInputRef.current?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+    window.addEventListener('keydown', focusCommand);
+    return () => window.removeEventListener('keydown', focusCommand);
   }, []);
 
   const handleSend = () => {
@@ -118,6 +104,8 @@ export function InputArea({ onSend, systemState, setSystemState, setView, curren
           
           <button 
             onClick={() => fileInputRef.current?.click()}
+            type="button"
+            aria-label="Attach a file"
             className="p-3 text-cyan-400/50 hover:text-cyan-400 transition-colors"
           >
             <Paperclip size={20} />
@@ -136,7 +124,8 @@ export function InputArea({ onSend, systemState, setSystemState, setView, curren
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder="TRANSMIT DIRECTIVE..."
+            aria-label="Ask ADVIS"
+            placeholder="Ask ADVIS…"
             className="flex-1 bg-transparent border-none outline-none text-cyan-50 placeholder-cyan-500/30 tracking-widest text-sm font-mono"
             disabled={systemState === 'THINKING' || systemState === 'SEARCHING' || systemState === 'ANALYZING'}
           />
@@ -150,6 +139,8 @@ export function InputArea({ onSend, systemState, setSystemState, setView, curren
             )}
             <button 
               onClick={toggleMic}
+            type="button"
+            aria-label="Toggle microphone"
               className={`relative z-10 p-3 rounded-lg transition-all duration-300 ${
                 systemState === 'LISTENING' 
                   ? 'bg-cyan-500/20 text-cyan-400 shadow-[0_0_15px_rgba(0,255,255,0.5)] animate-pulse' 
@@ -162,6 +153,8 @@ export function InputArea({ onSend, systemState, setSystemState, setView, curren
 
           <button 
             onClick={handleSend}
+            type="button"
+            aria-label="Send command"
             disabled={(!input.trim() && !attachedFile) || systemState === 'THINKING' || systemState === 'SEARCHING' || systemState === 'ANALYZING'}
             className="p-3 bg-cyan-500/20 text-cyan-400 rounded-lg hover:bg-cyan-500/40 hover:shadow-[0_0_15px_rgba(0,255,255,0.5)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -174,7 +167,7 @@ export function InputArea({ onSend, systemState, setSystemState, setView, curren
       <AudioSpectrumBar audioLevel={audioLevel} systemState={systemState} />
             <div className="flex justify-between items-center mt-2 px-2">
         <div className="flex gap-4 text-[10px] font-mono tracking-widest items-center">
-          <span className="text-cyan-500/50 hidden sm:inline-block">SYS.VER 3.1.4</span>
+          <span role="status" className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
           <div className="flex items-center gap-2 border border-cyan-500/30 px-2 py-1 rounded bg-black/40">
              {systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">READY</span></>}
              {systemState === 'LISTENING' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(0,255,255,0.8)] animate-pulse"></div><span className="text-cyan-400 font-bold">LISTENING...</span></>}
@@ -204,6 +197,8 @@ export function InputArea({ onSend, systemState, setSystemState, setView, curren
 
         <button 
           onClick={() => setView('settings')}
+            type="button"
+            aria-label="Open settings"
           className="text-cyan-500/50 hover:text-cyan-400 transition-colors"
         >
           <Settings size={16} />
