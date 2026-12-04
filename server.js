@@ -30,6 +30,14 @@ async function createApp() {
     res.status(200).json({ status: "ok", service: "advis-core" });
   });
 
+  // This reports configuration only; it never calls the model or returns credentials.
+  app.get('/api/core-status', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+      service: 'advis-core',
+      intelligence: process.env.GEMINI_API_KEY?.trim() ? 'configured' : 'not_configured'
+    });
+  });
+
   // Mobile has a separately protected endpoint, so publishing the server does not
   // require embedding an AI provider secret in the Android app.
   function requireMobileToken(req, res, next) {
@@ -814,7 +822,7 @@ async function createApp() {
 
   function getGeminiClient() {
     if (aiInstance) return aiInstance;
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) return null;
     try {
       const { GoogleGenAI } = require("@google/genai");

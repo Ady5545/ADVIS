@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { WeatherWidget } from './WeatherWidget';
+import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 function Panel({ title, children }: { title: string, children: React.ReactNode }) {
   return (
@@ -28,17 +28,17 @@ function Panel({ title, children }: { title: string, children: React.ReactNode }
 
 import { HandTrackingData } from './useHandTracking';
 
-export function SystemPanels({ side, handTracking }: { side: 'left' | 'right', handTracking?: HandTrackingData }) {
+export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', handTracking?: HandTrackingData, coreStatus: CoreStatus }) {
   const [time, setTime] = useState(new Date());
   const [batteryLevel, setBatteryLevel] = useState(100);
   const [downlink, setDownlink] = useState(0);
   const [rtt, setRtt] = useState(0);
-  const [memUsage, setMemUsage] = useState(50);
+  const [memUsage, setMemUsage] = useState<number | null>(null);
   const [cpuFake, setCpuFake] = useState(20);
   const [quantumState, setQuantumState] = useState(0.999);
 
   const [browserInfo, setBrowserInfo] = useState('');
-  const [micStatus, setMicStatus] = useState<'INACTIVE' | 'ACTIVE' | 'DENIED'>('INACTIVE');
+  const [micStatus, setMicStatus] = useState<'INACTIVE' | 'ALLOWED' | 'DENIED'>('INACTIVE');
   const [isCharging, setIsCharging] = useState(false);
   const [coords, setCoords] = useState<{lat: number, lng: number} | null>(null);
   const [temp, setTemp] = useState<number | null>(null);
@@ -88,12 +88,12 @@ export function SystemPanels({ side, handTracking }: { side: 'left' | 'right', h
     // check mic permissions
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: 'microphone' as PermissionName }).then((permissionStatus) => {
-        if(permissionStatus.state === 'granted') setMicStatus('ACTIVE');
+        if(permissionStatus.state === 'granted') setMicStatus('ALLOWED');
         else if (permissionStatus.state === 'denied') setMicStatus('DENIED');
         else setMicStatus('INACTIVE');
         
         permissionStatus.onchange = () => {
-           if(permissionStatus.state === 'granted') setMicStatus('ACTIVE');
+           if(permissionStatus.state === 'granted') setMicStatus('ALLOWED');
            else if (permissionStatus.state === 'denied') setMicStatus('DENIED');
            else setMicStatus('INACTIVE');
         };
@@ -131,25 +131,25 @@ export function SystemPanels({ side, handTracking }: { side: 'left' | 'right', h
           <div className="flex flex-col gap-4">
             <div>
               <div className="flex justify-between text-[10px] text-cyan-200 font-mono mb-1.5 tracking-wider">
-                <span>AI CONNECTION</span>
-                <span className="text-green-400 drop-shadow-[0_0_5px_rgba(74,222,128,0.8)]">ESTABLISHED</span>
+                <span>AI MODEL</span>
+                <span className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
               </div>
             </div>
             
             <div>
               <div className="flex justify-between text-[10px] text-cyan-200 font-mono mb-1.5 tracking-wider">
-                <span>MEMORY ALLOCATION</span>
-                <span className="text-cyan-400">{memUsage}%</span>
+                <span>BROWSER HEAP</span>
+                <span className="text-cyan-400">{memUsage === null ? 'UNAVAILABLE' : memUsage + '%'}</span>
               </div>
-              <div className="h-1.5 bg-cyan-950/50 rounded-full overflow-hidden border border-cyan-500/20">
-                <motion.div className="h-full bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.8)]" animate={{ width: `${memUsage}%` }} transition={{ duration: 0.8, ease: "easeOut" }} />
-              </div>
+              {memUsage !== null && <div className="h-1.5 bg-cyan-950/50 rounded-full overflow-hidden border border-cyan-500/20">
+                <div className="h-full bg-cyan-400 transition-[width] motion-reduce:transition-none" style={{ width: `${memUsage}%` }} />
+              </div>}
             </div>
             
             <div className="pt-2 border-t border-cyan-500/20">
                <div className="flex justify-between text-[10px] text-cyan-200 font-mono tracking-wider">
-                 <span>MICROPHONE</span>
-                 <span className={micStatus === 'ACTIVE' ? "text-green-400" : micStatus === 'DENIED' ? "text-red-400" : "text-yellow-400"}>
+                 <span>MIC PERMISSION</span>
+                 <span className={micStatus === 'ALLOWED' ? "text-green-400" : micStatus === 'DENIED' ? "text-red-400" : "text-yellow-400"}>
                    {micStatus}
                  </span>
                </div>

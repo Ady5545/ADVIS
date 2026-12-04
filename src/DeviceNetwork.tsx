@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { checkDeviceReadiness, deviceKind } from './assistant/deviceReadiness';
 import { Copy, Radio, RefreshCw, Send, ShieldCheck, Smartphone, Monitor, X, Check, AlertTriangle, MonitorPlay, Square } from "lucide-react";
 
 type Device = {
@@ -64,13 +65,13 @@ async function readJson(response: Response) {
   let data: any = {};
   try { data = raw ? JSON.parse(raw) : {}; } catch (_) {}
   if (!response.ok) {
-    const error = new Error(data.error || `ADVIS API returned HTTP ${response.status}. Check the deployed API route.`);
+    const error = new Error(data?.error || `ADVIS API returned HTTP ${response.status}. Check the deployed API route.`);
     (error as any).status = response.status;
     const retryAfter = Number(response.headers.get("Retry-After") || 0);
     if (Number.isFinite(retryAfter) && retryAfter > 0) (error as any).retryAfterMs = retryAfter * 1000;
     throw error;
   }
-  if (!raw || !Object.keys(data).length) {
+  if (!raw || (!Array.isArray(data) && (!data || typeof data !== "object" || !Object.keys(data).length))) {
     throw new Error("ADVIS API returned an empty or non-JSON response. The server route may not be deployed.");
   }
   return data;
@@ -649,18 +650,26 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
     }
   };
 
+  const selectedTarget = devices.find(item => item.id === selectedDevice);
+  const getConnectionReadiness = () => checkDeviceReadiness({
+    selected: selectedTarget,
+    selectedId: selectedDevice,
+    controllerId: deviceId,
+    lastDirectorySync: lastSync || 0,
+    now: Date.now(),
+    rtcAvailable: typeof RTCPeerConnection === 'function',
+    sessionActive: Boolean(remoteSessionId || remoteSessionMode || remoteSessionRequest),
+  });
+  const connectionReadiness = getConnectionReadiness();
+
   const startRemoteSession = async () => {
-    if (!selectedDevice || selectedDevice.startsWith("tab:")) {
-      setError("Select an online device in your trusted ADVIS network.");
+    const readiness = getConnectionReadiness();
+    if (!readiness.ready || busy) {
+      if (!busy) setError(readiness.detail);
       return;
     }
     const sessionId = "sess_" + randomId();
-    const selectedTarget = devices.find(item => item.id === selectedDevice);
-    const isDesktopAgent = Boolean(selectedTarget?.platform.includes("ADVIS Desktop Agent"));
-    if (isDesktopAgent && !selectedTarget?.unattendedReady) {
-      setError("This desktop agent is enrolled but not ready to share. Open ADVIS Desktop Agent on that computer, enable unattended desktop access locally, choose the display, and save its settings first.");
-      return;
-    }
+    const isDesktopAgent = readiness.kind === "desktop";
     setBusy(true);
     setError("");
     try {
@@ -1050,7 +1059,7 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
 
           <div className="bg-black/50 border border-cyan-500/20 rounded-xl p-4">
             <div className="flex items-center justify-between mb-3">
-              <h4 className="text-cyan-300 text-xs tracking-widest">ONLINE ADVIS DEVICES</h4>
+              <h4 className="text-cyan-300 text-xs tracking-widest">ENROLLED ADVIS DEVICES</h4>
               <span className="text-[10px] text-cyan-500/60">{devices.filter(d => d.status === "ONLINE").length} ONLINE</span>
             </div>
             <div className="space-y-2">
@@ -1063,9 +1072,9 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
                         <span className="block text-xs text-cyan-100 truncate">{device.name} {device.current ? "(THIS DEVICE)" : ""} {device.role === "OWNER" ? "· OWNER" : ""}</span>
                         <span className="block text-[10px] text-cyan-500/60 truncate">{device.platform}</span>
                         <span className="block text-[9px] text-cyan-300/60 truncate">
-                          {device.agentVersion && device.agentVersion !== "web" ? "AGENT " + device.agentVersion : "BROWSER CLIENT"}
-                          {" · "}{device.capabilities?.includes("FULL_DESKTOP_CAPTURE") ? "DESKTOP CAPABLE" : "TAB ONLY"}
-                          {device.unattendedReady ? " · UNATTENDED READY" : ""}
+                          {deviceKind(device) === "desktop"
+                            ? "DESKTOP AGENT" + (device.agentVersion && device.agentVersion !== "web" && device.agentVersion !== "unknown" ? " · " + device.agentVersion : "")
+                            : deviceKind(device) === "tab" ? "BROWSER CLIENT · TAB ONLY" : "SHARING NOT ADVERTISED"}
                         </span>
                       </span>
                     </span>
@@ -1108,7 +1117,16 @@ export function DeviceNetwork({ visible = false }: { visible?: boolean }) {
               {controlAction === "SPEAK" && <input value={speakText} onChange={e => setSpeakText(e.target.value)} maxLength={500} placeholder="Text for the other device to speak" className="bg-slate-950 border border-cyan-500/30 rounded p-2 text-xs"/>}
               <button onClick={sendControl} disabled={!selectedDevice || selectedDevice === deviceId} className="bg-cyan-500/15 border border-cyan-400/40 rounded p-2 text-xs disabled:opacity-40">REQUEST REMOTE ACTION</button>
               <p className="text-[10px] text-cyan-500/60">The receiving device must approve each ADVIS action before it executes.</p>
-              <button onClick={startRemoteSession} disabled={!selectedDevice || selectedDevice.startsWith("tab:") || devices.find(item => item.id === selectedDevice)?.status !== "ONLINE" || busy} className="flex items-center justify-center gap-2 bg-cyan-500/20 border border-cyan-300/50 rounded p-3 text-xs tracking-widest disabled:opacity-40"><MonitorPlay size={15}/>{busy ? "CONNECTING..." : devices.find(item => item.id === selectedDevice)?.platform.includes("ADVIS Desktop Agent") ? "CONNECT TO DESKTOP" : "START LIVE ADVIS TAB SESSION"}</button>
+              <div className="rounded-lg border border-cyan-500/20 p-3 text-xs" aria-live="polite">
+                <p className="font-semibold text-cyan-100">{connectionReadiness.label}</p>
+                <p id="advis-connection-readiness" className="mt-1 text-cyan-100/75">{connectionReadiness.detail}</p>
+              </div>
+              <button type="button" aria-describedby="advis-connection-readiness" onClick={startRemoteSession}
+                disabled={!connectionReadiness.ready || busy}
+                className="flex items-center justify-center gap-2 rounded border border-cyan-300/50 bg-cyan-500/20 p-3 text-xs tracking-widest disabled:opacity-40">
+                <MonitorPlay size={15} aria-hidden="true" />
+                {busy ? "CONNECTING..." : connectionReadiness.kind === "desktop" ? "CONNECT TO DESKTOP" : "START LIVE ADVIS TAB SESSION"}
+              </button>
               {remoteSessionStatus && (
                 <div className="flex items-center justify-between gap-2 text-[10px] text-cyan-200 border border-cyan-500/20 rounded-lg p-2">
                   <span>{remoteSessionStatus}</span>

@@ -1,0 +1,181 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Bell, Radio, Monitor, X } from 'lucide-react';
+import {
+  createReminder, describeBriefing, dueReminders, parseBriefing, readReminders, writeReminders, REMINDER_KEY,
+  type Briefing, type Reminder,
+} from './missionModel';
+
+const control = 'rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-2 text-sm text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
+const input = 'min-h-10 w-full rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
+const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+
+export function MissionCenter({ open, onOpen, onClose, onDevices }: {
+  open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const utterance = useRef<SpeechSynthesisUtterance | null>(null);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [ready, setReady] = useState(false);
+  const [reminderError, setReminderError] = useState('');
+  const [title, setTitle] = useState('');
+  const [due, setDue] = useState('');
+  const [now, setNow] = useState(Date.now);
+  const [brief, setBrief] = useState<Briefing | null>(null);
+  const [briefError, setBriefError] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+  const speechAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
+  function stopSpeech() {
+    if (!utterance.current) return;
+    utterance.current = null;
+    window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }
+  useEffect(() => {
+    const el = dialog.current;
+    if (open && el && !el.open) el.showModal();
+    if (!open && el?.open) el.close();
+    if (!open) stopSpeech();
+  }, [open]);
+
+  useEffect(() => {
+    function read() {
+      try {
+        setReminders(readReminders(window.localStorage));
+        setReady(true);
+        setReminderError('');
+      } catch {
+        setReady(false);
+        setReminderError('Browser storage could not be read. Existing reminders were not changed.');
+      }
+    }
+    const sync = (event: StorageEvent) => { if (event.key === REMINDER_KEY || event.key === null) read(); };
+    const tick = () => setNow(Date.now());
+    read();
+    const timer = window.setInterval(tick, 1000);
+    window.addEventListener('focus', tick);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+      window.removeEventListener('storage', sync);
+      if (utterance.current) {
+        utterance.current = null;
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  function editReminders(change: (items: Reminder[]) => Reminder[]) {
+    try {
+      const storage = window.localStorage;
+      const next = change(readReminders(storage));
+      writeReminders(storage, next);
+      setReminders(next);
+      setReminderError('');
+      return true;
+    } catch (err) {
+      setReminderError(err instanceof Error && err.message.startsWith('Remove an old') ? err.message : 'Could not save to this browser.');
+      return false;
+    }
+  }
+
+  function add(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const item = createReminder(title, new Date(due).getTime(), Date.now(), crypto.randomUUID());
+      if (editReminders(items => [...items, item])) {
+        setTitle('');
+        setDue('');
+        setNow(Date.now());
+      }
+    } catch (err) { setReminderError(err instanceof Error ? err.message : 'This reminder could not be added.'); }
+  }
+
+  const dueItems = dueReminders(reminders, now);
+  const summary = brief && describeBriefing(brief, now);
+  const itemOrder = [...reminders].sort((a, b) => Number(a.handledAt !== null) - Number(b.handledAt !== null) || a.dueAt - b.dueAt);
+  return <>
+    {!open && dueItems.length > 0 && <button type="button" onClick={onOpen}
+      className="fixed right-3 top-16 z-30 flex items-center gap-2 rounded-lg border border-amber-300/50 bg-slate-950 px-3 py-2 text-sm text-amber-100">
+      <Bell size={15} aria-hidden="true" /> {dueItems.length === 1 ? '1 reminder due' : dueItems.length + ' reminders due'}
+    </button>}
+    <dialog ref={dialog} onClose={onClose} aria-labelledby="mission-title"
+      className="fixed m-auto max-h-[90dvh] w-[min(96vw,62rem)] max-w-none overflow-auto rounded-2xl border border-cyan-500/50 bg-slate-950 p-0 text-slate-100 shadow-2xl backdrop:bg-black/70">
+      <div className="border-b border-cyan-800 bg-slate-950/95 px-4 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 id="mission-title" className="m-0 text-2xl font-semibold tracking-tight text-cyan-100">Command Center</h2>
+            <p className="mt-1 text-sm text-slate-300">Your reminders, traffic briefing and enrolled devices in one place.</p>
+          </div>
+          <button type="button" aria-label="Close Command Center" onClick={onClose} className={control}><X size={18} /></button>
+        </div>
+      </div>
+      <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2">
+        <section aria-labelledby="mission-reminders" className="min-w-0 rounded-xl border border-slate-700 p-4">
+          <h3 id="mission-reminders" className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={17} className="text-cyan-300" /> Reminders</h3>
+          <p className="mb-3 text-sm text-slate-300">Saved in this browser. Overdue reminders appear when you reopen ADVIS; no background notifications yet.</p>
+          <form onSubmit={add} className="grid gap-2">
+            <label className="text-sm" htmlFor="mission-reminder-title">Reminder</label>
+            <input className={input} id="mission-reminder-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={140} placeholder="Check Admission Pitara" />
+            <label className="text-sm" htmlFor="mission-reminder-time">When (device time)</label>
+            <input className={input} id="mission-reminder-time" type="datetime-local" value={due} onChange={e => setDue(e.target.value)} required />
+            <button type="submit" className={control} disabled={!ready}>Add reminder</button>
+          </form>
+          {reminderError && <p role="alert" className="mt-2 text-sm text-amber-200">{reminderError}</p>}
+          {itemOrder.length === 0 ? <p className="mt-4 text-sm text-slate-400">No reminders saved.</p> : <ul aria-label="Saved reminders" className="mt-4 grid gap-2">
+            {itemOrder.map(item => <li key={item.id} className="grid gap-2 border-t border-slate-700 pt-2">
+              <span className="break-words text-sm font-medium">{item.title}</span>
+              <span className="text-xs text-slate-300">{date(item.dueAt)} · {item.handledAt !== null ? 'Done' : item.dueAt <= now ? 'Due' : 'Scheduled'}</span>
+              <div className="flex flex-wrap gap-2">
+                {item.handledAt === null && <button type="button" className={control} onClick={() => editReminders(items => items.map(row => row.id === item.id ? { ...row, handledAt: Date.now() } : row))}>Mark done</button>}
+                <button type="button" className={control} aria-label={'Remove ' + item.title} onClick={() => editReminders(items => items.filter(row => row.id !== item.id))}>Remove</button>
+              </div>
+            </li>)}
+          </ul>}
+        </section>
+        <div className="grid min-w-0 content-start gap-5">
+          <section aria-labelledby="mission-traffic" className="rounded-xl border border-slate-700 p-4">
+            <h3 id="mission-traffic" className="mb-2 flex items-center gap-2 text-base font-semibold"><Radio size={17} className="text-cyan-300" /> Admission Pitara</h3>
+            <p className="mb-3 text-sm text-slate-300">Import an aggregate report to read or hear a briefing. This does not connect to a live feed or upload your file.</p>
+            <label htmlFor="mission-traffic-file" className="block text-sm">Import traffic JSON</label>
+            <input id="mission-traffic-file" className={input + ' mt-1 file:mr-2 file:text-cyan-100'} type="file" accept=".json,application/json" onChange={async event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (!file) return;
+              try {
+                if (file.size > 32000) throw new Error('This aggregate report must be smaller than 32 kB.');
+                stopSpeech();
+                setBrief(parseBriefing(await file.text()));
+                setBriefError('');
+              } catch (err) {
+                setBriefError((err instanceof Error ? err.message : 'The report could not be imported.') + (brief ? ' The previous report is still shown.' : ''));
+              }
+            }} />
+            {briefError && <p role="alert" className="mt-2 text-sm text-amber-200">{briefError}</p>}
+            {brief && summary && <div className="mt-4 rounded-lg border border-cyan-800 bg-cyan-950/20 p-3 text-sm">
+              <p className="font-semibold"><span className="mr-2 text-2xl text-cyan-200">{brief.count.toLocaleString()}</span>{summary.metric}</p>
+              <p className="mt-1 text-slate-300 break-words">Source: {brief.source}</p>
+              <p className="text-slate-300">{date(brief.windowStart)} to {date(brief.windowEnd)}</p>
+              <p className="text-slate-300">Observed {date(brief.observedAt)} · Imported snapshot{summary.stale ? ' · Stale' : ''}</p>
+              {summary.comparison && <p className="mt-2">{summary.comparison}</p>}
+              {speechAvailable && <button type="button" className={control + ' mt-3'} onClick={() => {
+                if (speaking) { stopSpeech(); return; }
+                const voice = new SpeechSynthesisUtterance(summary.spoken);
+                voice.onend = voice.onerror = () => { if (utterance.current === voice) { utterance.current = null; setSpeaking(false); } };
+                utterance.current = voice;
+                setSpeaking(true);
+                window.speechSynthesis.speak(voice);
+              }}>{speaking ? 'Stop briefing' : 'Read briefing aloud'}</button>}
+            </div>}
+          </section>
+          <section aria-labelledby="mission-devices" className="rounded-xl border border-slate-700 p-4">
+            <h3 id="mission-devices" className="mb-2 flex items-center gap-2 text-base font-semibold"><Monitor size={17} className="text-cyan-300" /> My devices</h3>
+            <p className="mb-3 text-sm text-slate-300">Open your private device list. A laptop needs the installed companion and permission to share its display.</p>
+            <button type="button" className={control} onClick={onDevices}>Open Devices</button>
+          </section>
+        </div>
+      </div>
+    </dialog>
+  </>;
+}

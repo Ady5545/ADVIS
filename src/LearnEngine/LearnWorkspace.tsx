@@ -65,6 +65,8 @@ export function LearnWorkspace({ session, onClose, onUpdateSession }: LearnWorks
         </div>
         <div className="flex flex-col items-center gap-2 mt-1">
           <button 
+            type="button"
+            aria-label="Close lesson"
             onClick={onClose}
             className="w-8 h-8 rounded-full border border-cyan-500/50 flex items-center justify-center bg-cyan-950/30 backdrop-blur-md hover:bg-cyan-900/50 hover:border-cyan-300 transition-all shadow-[0_0_15px_rgba(34,211,238,0.2)] text-cyan-400 group"
           >
