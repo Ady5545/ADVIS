@@ -78,7 +78,7 @@ export function JarvisGuidePanel({ state, dispatch, onShowTarget, onReadStep, re
   </div>;
 
   return <section id="mission-jump-guide" tabIndex={-1} aria-labelledby={titleId} data-jarvis-guide-tray
-    className={'min-w-0 border-b border-cyan-500/40 bg-slate-950 px-4 py-3 text-slate-100 sm:px-6 ' +
+    className={'advis-guide min-w-0 border-y border-cyan-500/20 bg-slate-950 px-4 py-3 text-slate-100 sm:px-6 ' +
       (step ? 'sticky top-0 z-30 shadow-md shadow-black/50 [@media(max-height:600px)]:static' : '')}>
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <h3 id={titleId} className="text-sm font-semibold text-cyan-100">Jarvis Guide</h3>

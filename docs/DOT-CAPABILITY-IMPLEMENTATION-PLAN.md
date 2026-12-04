@@ -66,7 +66,7 @@ The rest of the capability matrix stays open until its respective checked workfl
 
 ### Direction and workflow
 
-Intelligence Desk extends the existing Command Center, inheriting its cyan/slate palette, type, native form controls and keyboard focus treatment. A compact disclosure makes the three tasks discoverable without replacing the spatial console. The expanded view shows connection state first, then Ask / Write / Read a file, editable inputs and one explicit generation action. Results and source references appear below the request. No new visual identity, decorative motion or automatic task execution is introduced.
+Intelligence Desk extends the existing Command Center, inheriting its cyan/slate palette, type, native form controls and keyboard focus treatment. A compact disclosure makes the three tasks discoverable without replacing the spatial console. The expanded view shows Ask / Write / Read a file, connection state, editable inputs and one explicit generation action. Results and source references appear below the request. No new visual identity, decorative motion or automatic task execution is introduced.
 
 1. **Local adapter and owner boundary.** A narrow `status`/`generate` provider contract starts with Ollama at fixed IPv4 loopback. Owner authorization and the local-workspace header run before request-body parsing. Fresh model metadata checks reject remote/cloud aliases and unsupported completion models before sending a prompt. Requests have byte/character limits, deadlines, disconnect cancellation and one-operation concurrency. There is no hosted fallback, credential requirement, model download, tool execution or automatic memory/history write.
 2. **Questions.** `/ask` and `/intelligence` prepare a single-turn answer request. The user checks installed models, chooses one and explicitly runs the request. English, Hindi and Hinglish plus clear/formal/friendly tone are passed as generation instructions, not claimed benchmark results. This desk does not attach other project memories or live web evidence implicitly.
@@ -85,3 +85,30 @@ Real downloaded-model inference and language-quality benchmarks on owner hardwar
 - Strict TypeScript and production build passed. The existing large application-chunk warning remains; it is not a new pass/fail gate.
 - Independent source review found and corrected unknown inline citations, pending-file-read cancellation and accidental result clearing when selecting the already-active task.
 - Integrated Chromium verification: 14 checks passed using the built app, real owner pairing, real HTTP routes and the actual local adapter with an explicitly synthetic Ollama fixture. Checks covered no-model/unavailable states, Ask, reviewed draft export/preservation, file previews/line quotes, invalid-citation rejection, pending-file removal, Stop propagation, keyboard reopening and hosted/unpaired isolation. No horizontal overflow at 1280, 390 or 320 px; no page errors or external requests were observed in that test session. Desktop/mobile screenshots were inspected. Synthetic model fixtures do not count as real inference.
+
+## Cosmetic continuation: the existing spatial console
+
+The owner authorized publishing this slice and improving its appearance on December 4, 2026. Continue on the existing `feat/local-intelligence-desk` branch. Create another branch only when the owner explicitly requests one.
+
+### Visual decisions
+
+| Axis | Decision |
+| --- | --- |
+| Subject | Ady's personal spatial console, where a command opens the right local tool while the ADVIS core remains the visual anchor. |
+| Ground | Holographic core, command input, local model connection, reviewed draft, file excerpts, instrument readouts. |
+| Palette | Keep the existing cyan identity. Blue-biased graphite ground `#07121a`, surface `#0d1d27`, primary ink `#e8f4f7`, secondary ink `#a3bbc5`, divider `#3d626f`, accent from the existing `--primary` (`#22d3ee` by default). Reserve amber/red for actual warning/error states. Contrast against the surface: primary ink 15.31:1, secondary ink 8.57:1, cyan 9.51:1. Dark text on the cyan action is 10.46:1. Form boundaries use the brighter `#4d7380`; the quieter divider is decorative. |
+| Type | System sans for 24–28 px headings and comfortable 14–16 px text, matching the already-shipped desk and avoiding a network font dependency in the local workflow. System monospace remains for the ADVIS wordmark, timestamps and technical readouts, with less letter spacing and at least 11 px utility text. |
+| Space | 4–8 px within controls; 12–16 px between related controls; 20–24 px between tool sections. Phone navigation and controls use at least 44 px targets. Keep the command input and primary entry together; secondary voice/layout controls use the existing disclosure. |
+| Shape | 16 px primary surfaces, 10 px nested controls. Tonal separation is primary; quiet borders define edges. Reserve elevation for the command surface and modal, without glowing every panel. |
+| Motion | Preserve existing spatial behavior and reduced-motion support. Add no decorative motion; use immediate pressed/focus feedback. |
+| Signature | The existing ADVIS holographic core. Reduce competing grid, corner and glow decoration so this one element carries the identity. |
+
+The baseline at 1440, 390 and 320 px showed a cramped mobile navigation strip, a 175–209 px phone composer, faint utility labels and guide starters above the Intelligence Desk. This pass addresses those observed issues while preserving handlers, local/hosted boundaries, model checks, guide targets and all existing tool state.
+
+### Changes and verification
+
+- The desktop sidebar is narrower and easier to read; telemetry uses quieter graphite surfaces and larger labels. The existing holographic core remains the signature. No assets or dependencies were added.
+- Phone navigation has seven labeled destinations, 52 px targets, a visible overflow treatment and explicit focus scrolling. The command bar is 138 px tall at both 390 and 320 px, down from 175 and 209 px. Voice and quiet-layout controls remain available in the existing disclosure with 44 px targets.
+- Intelligence Desk precedes guide starters. Ask, Write and Read a file are visible in the first dialog viewport at 320/390 px. Inputs, selected tasks, disabled actions, result panels and keyboard focus have a consistent hierarchy.
+- All 201 tests, strict TypeScript and the production build pass. The 14 integrated Intelligence Desk workflow checks also pass using the synthetic local-model fixture. Real model quality remains unverified.
+- Browser inspection covered 1440×1000, 1280×1000, 390×844, 320×740 and 390×740 with no horizontal overflow or page errors. Quiet layout, voice settings, keyboard navigation, long multiline drafts and overdue reminders were exercised. Review findings corrected: clipped Settings focus at 320 px, a long draft covering the last reply, and the due-reminder badge colliding with the taller phone header and conversation timestamp.

@@ -17,6 +17,14 @@
     --foreground: 0 0% 100%;
     --primary: #22d3ee;
     --primary-dark: 190 100% 30%;
+    --advis-ground: #07121a;
+    --advis-surface: #0d1d27;
+    --advis-ink: #e8f4f7;
+    --advis-muted: #a3bbc5;
+    --advis-line: #3d626f;
+    --advis-accent: var(--primary);
+    color-scheme: dark;
+    caret-color: var(--primary);
   }
 
   body {
@@ -24,6 +32,261 @@
     color: hsl(var(--foreground));
     overflow: hidden;
     font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 28%, #07121a);
+    color: #fff;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+}
+
+/* Shared surfaces keep the command desk and spatial console in one visual system. */
+.advis-console {
+  background-color: var(--advis-ground);
+  color: var(--advis-ink);
+}
+
+.advis-composer {
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.advis-composer-input {
+  background: #0b1b24;
+  border-color: var(--advis-line);
+  box-shadow: 0 12px 36px #0006;
+}
+
+.advis-composer-input:focus-within {
+  border-color: var(--advis-accent);
+}
+
+.advis-composer-input textarea {
+  padding: 8px 2px;
+}
+
+.advis-icon-button {
+  min-height: 44px;
+  min-width: 44px;
+  flex-shrink: 0;
+  color: #bad9e2;
+}
+
+.advis-send-button,
+.advis-command-center,
+.advis-control.advis-primary {
+  background: var(--advis-accent);
+  border-color: var(--advis-accent);
+  color: #07121a;
+}
+
+.advis-send-button:disabled {
+  background: #172e39;
+  color: #839fa9;
+  box-shadow: none;
+}
+
+.advis-composer-tools {
+  border-radius: 12px;
+  background: #07121ae6;
+}
+
+.advis-composer-tools + div:empty {
+  display: none;
+}
+
+.advis-voice-settings {
+  margin-left: auto;
+}
+
+.advis-voice-settings summary::-webkit-details-marker {
+  display: none;
+}
+
+.advis-voice-settings[open] > summary {
+  background: #18333e;
+  color: #e8f4f7;
+}
+
+.advis-voice-panel {
+  background: var(--advis-surface);
+  border-color: var(--advis-line);
+  color: var(--advis-ink);
+}
+
+.advis-voice-panel :where(button, select) {
+  min-height: 44px;
+}
+
+.advis-voice-panel :where(select, textarea) {
+  padding: 8px;
+  background: var(--advis-ground);
+  border: 1px solid #4d7380;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.advis-composer-status {
+  color: var(--advis-muted);
+}
+
+.advis-mission {
+  background: var(--advis-ground);
+  border-color: var(--advis-line);
+  color: var(--advis-ink);
+  scrollbar-color: #3d626f transparent;
+}
+
+.advis-mission-heading {
+  background: var(--advis-surface);
+  border-color: #263f4c;
+}
+
+.advis-desk {
+  background: var(--advis-surface);
+  border-color: #356171;
+}
+
+.advis-desk-heading {
+  border-radius: 16px 16px 0 0;
+}
+
+.advis-control {
+  border-color: #4d7380;
+  background: #102731;
+  color: var(--advis-ink);
+  border-radius: 10px;
+}
+
+.advis-control:disabled {
+  background: #14232d;
+  border-color: #3d5260;
+  color: #98aeb9;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.advis-field {
+  background: #07121a;
+  border-color: #4d7380;
+  color: var(--advis-ink);
+  border-radius: 10px;
+}
+
+.advis-field::placeholder {
+  color: #95adb8;
+}
+
+.advis-task-tabs {
+  background: var(--advis-ground);
+}
+
+.advis-task-tabs button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--advis-muted);
+}
+
+.advis-task-tabs button[aria-pressed='true'] {
+  background: #1d3b48;
+  box-shadow: inset 0 -2px var(--advis-accent);
+  color: #edfcff;
+}
+
+.advis-model-connection {
+  background: #091720;
+  border-color: #29444f;
+}
+
+.advis-intelligence-result {
+  background: #132b36;
+  border-color: #3d626f;
+}
+
+.advis-guide {
+  background: #0a1720;
+}
+
+.advis-tool-grid > section,
+.advis-tool-grid > div > section,
+.advis-tool-grid > div > div > section {
+  background: var(--advis-surface);
+  border-color: #304a57;
+}
+
+.advis-mission :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select) {
+  background: var(--advis-ground);
+  border-color: #4d7380;
+  color: var(--advis-ink);
+}
+
+.advis-mission :where(summary) {
+  min-height: 44px;
+  padding-block: 10px;
+}
+
+.advis-mission :where(input, textarea, select) {
+  scroll-margin-block: 16px;
+}
+
+.advis-console :where(button, summary):active:not(:disabled) {
+  filter: brightness(1.18);
+}
+
+.advis-mission :where(button, summary):active:not(:disabled) {
+  filter: brightness(1.18);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .advis-icon-button:hover:not(:disabled) {
+    background: #18333e;
+    color: #e8f4f7;
+  }
+
+  .advis-command-center:hover,
+  .advis-send-button:hover:not(:disabled),
+  .advis-control.advis-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--advis-accent) 75%, white);
+  }
+
+  .advis-control:hover:not(:disabled):not(.advis-primary) {
+    background: #1c3b48;
+    border-color: #7199a8;
+  }
+}
+
+@media (min-width: 768px) {
+  .advis-composer {
+    bottom: max(28px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 1023px) {
+  .advis-console:has(.advis-reminder-alert) .advis-conversation-region {
+    padding-top: 32px;
+  }
+}
+
+@media (max-width: 639px) {
+  .advis-mission :where(input, textarea, select) {
+    font-size: 16px;
+  }
+
+  .advis-task-tabs button {
+    font-size: 13px;
+    white-space: nowrap;
+    padding-inline: 6px;
+  }
+
+  .advis-task-tabs svg {
+    display: none;
+  }
+
+  .advis-desk-toggle {
+    width: 100%;
   }
 }
 

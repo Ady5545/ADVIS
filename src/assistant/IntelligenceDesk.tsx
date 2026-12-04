@@ -7,8 +7,8 @@ import {
   type IntelligenceTone, type ModelStatus,
 } from './intelligenceDeskModel';
 
-const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-2 text-sm font-medium text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-50';
-const field = 'min-h-11 w-full min-w-0 rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2 text-sm leading-relaxed text-white placeholder:text-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-60';
+const button = 'advis-control inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-2 text-sm font-medium text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-50';
+const field = 'advis-field min-h-11 w-full min-w-0 rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2 text-sm leading-relaxed text-white placeholder:text-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-60';
 const emptyPrompts: Record<IntelligenceMode, string> = { answer: '', draft: '', file: '' };
 const modeLabels = { answer: 'Ask', draft: 'Write', file: 'Read a file' };
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -183,23 +183,30 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
   const exportDraft = `${draftTitle.trim() ? '# ' + draftTitle.trim() + '\n\n' : ''}${editedDraft}\n`;
 
   return <section id="mission-jump-intelligence" tabIndex={-1} aria-labelledby="intelligence-title"
-    className="mx-4 mt-5 min-w-0 rounded-xl border border-cyan-700/70 bg-cyan-950/10 sm:mx-6">
-    <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+    className="advis-desk mx-4 my-5 min-w-0 rounded-2xl border sm:mx-6">
+    <div className="advis-desk-heading flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
       <div className="min-w-0">
-        <h3 id="intelligence-title" className="flex items-center gap-2 text-lg font-semibold text-cyan-100"><Cpu size={19} aria-hidden="true" /> Intelligence Desk</h3>
+        <h3 id="intelligence-title" className="flex items-center gap-2 text-xl font-semibold tracking-tight text-cyan-50"><Cpu size={19} aria-hidden="true" /> Intelligence Desk</h3>
         <p className="mt-1 text-sm text-slate-300">Think, write and read files with a model on your computer.</p>
       </div>
-      <button type="button" className={button} aria-expanded={expanded} aria-controls="intelligence-content" onClick={() => setExpanded(value => !value)}>
+      <button type="button" className={button + ' advis-desk-toggle'} aria-expanded={expanded} aria-controls="intelligence-content" onClick={() => setExpanded(value => !value)}>
         {expanded ? 'Collapse desk' : 'Open desk'} <ChevronDown size={16} aria-hidden="true" className={expanded ? 'rotate-180' : ''} />
       </button>
     </div>
-    {expanded && <div id="intelligence-content" className="border-t border-cyan-800/70 p-4 sm:p-5">
+    {expanded && <div id="intelligence-content" className="border-t border-cyan-800/50 p-4 sm:p-5">
       {!ownerPaired ? <div className="space-y-3 text-sm text-slate-200">
         <p>Open the owner setup link printed by your local ADVIS process to use this desk. No model API key is required.</p>
         <p>Run <code>npm run start:private</code> after building ADVIS. Keep Ollama and a downloaded text model on the same computer.</p>
         <p className="text-slate-300">The hosted page cannot connect to your private model or read your files.</p>
       </div> : <>
-        <div className="grid gap-4 border-b border-cyan-800/60 pb-5 sm:grid-cols-[1fr_auto]">
+        <div className="advis-task-tabs mb-5 grid grid-cols-3 gap-1 rounded-xl p-1" role="group" aria-label="Intelligence task">
+          {(['answer', 'draft', 'file'] as const).map(item => <button key={item} type="button" className={button + ' min-w-0 px-2'}
+            aria-pressed={mode === item} onClick={() => { if (item === mode) return; stop(); fileVersion.current++; setReading(false); setMode(item); setSnapshot(null); setError(''); setNotice(''); }}>
+            {item === 'answer' ? <BookOpen size={16} aria-hidden="true" /> : item === 'draft' ? <PenLine size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}
+            {modeLabels[item]}
+          </button>)}
+        </div>
+        <div className="advis-model-connection mb-5 grid gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_auto] sm:p-4">
           <div className="min-w-0 space-y-2">
             <h4 className="text-sm font-semibold text-cyan-100">Local model connection</h4>
             <p className="max-w-prose text-sm text-slate-300">Your requests go to Ollama on this computer. ADVIS does not switch these requests to a cloud model.</p>
@@ -224,13 +231,6 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
           </details>
         </div>
 
-        <div className="my-5 flex flex-wrap gap-2" role="group" aria-label="Intelligence task">
-          {(['answer', 'draft', 'file'] as const).map(item => <button key={item} type="button" className={button + ' aria-pressed:border-cyan-200 aria-pressed:bg-cyan-900/60'}
-            aria-pressed={mode === item} onClick={() => { if (item === mode) return; stop(); fileVersion.current++; setReading(false); setMode(item); setSnapshot(null); setError(''); setNotice(''); }}>
-            {item === 'answer' ? <BookOpen size={16} aria-hidden="true" /> : item === 'draft' ? <PenLine size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}
-            {modeLabels[item]}
-          </button>)}
-        </div>
 
         <form onSubmit={generate} className="grid min-w-0 gap-4">
           {mode === 'file' && <div className="min-w-0 space-y-2">
@@ -282,7 +282,7 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
           </>}
 
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" className={button + ' border-cyan-300/70 bg-cyan-900/50'} disabled={!ready || !!busy || !prompt.trim() || reading || (mode === 'file' && !currentSelection?.sources.length)}>
+            <button type="submit" className={button + ' advis-primary'} disabled={!ready || !!busy || !prompt.trim() || reading || (mode === 'file' && !currentSelection?.sources.length)}>
               {busy === 'generate' ? 'Generating locally…' : mode === 'draft' ? 'Generate proposed draft' : mode === 'file' ? 'Answer from these excerpts' : 'Ask local model'}
             </button>
             {busy && <button type="button" className={button} onClick={() => stop()}>Stop</button>}
@@ -294,11 +294,11 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
         {error && <p role="alert" className="mt-4 break-words text-sm text-amber-200">{error}</p>}
         {notice && <p role="status" className="mt-4 break-words text-sm text-cyan-100">{notice}</p>}
 
-        {snapshot && snapshot.result.mode === mode && <section className="mt-6 min-w-0 border-t border-cyan-700 pt-5" aria-labelledby="intelligence-result-title">
+        {snapshot && snapshot.result.mode === mode && <section className="advis-intelligence-result mt-6 min-w-0 rounded-xl border p-4 sm:p-5" aria-labelledby="intelligence-result-title">
           <h4 id="intelligence-result-title" className="text-base font-semibold text-cyan-100">{mode === 'draft' ? 'Proposed draft' : 'Local model response'}</h4>
           <p className="mt-1 break-words text-xs text-slate-300">{snapshot.result.model} · {date.format(snapshot.result.generatedAt)}</p>
           <p className="mt-3 break-words text-sm text-slate-300">Request: {snapshot.question}</p>
-          <pre className="mt-4 max-w-prose whitespace-pre-wrap break-words font-sans text-sm leading-7 text-slate-100">{snapshot.result.text}</pre>
+          <pre className="mt-4 max-w-prose whitespace-pre-wrap break-words font-sans text-[15px] leading-7 text-slate-100">{snapshot.result.text}</pre>
           {snapshot.result.citations.length > 0 && <div className="mt-5">
             <h5 className="font-semibold text-cyan-100">Source references</h5>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">These quotes occur in your selected excerpts. Review whether they support the answer; matching a quote does not prove the model’s interpretation.</p>
