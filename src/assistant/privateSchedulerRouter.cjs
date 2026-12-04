@@ -4,6 +4,7 @@ const statusByCode = {
   INVALID_INPUT: 400,
   JOB_NOT_FOUND: 404,
   JOB_NOT_QUEUED: 409,
+  JOB_NOT_RECORDED: 409,
   QUEUE_FULL: 409,
 };
 
@@ -35,6 +36,7 @@ function privateSchedulerRouter(scheduler, authorize = () => false) {
   router.post('/jobs', run(req => scheduler.schedule(req.body)));
   router.post('/pause', run(req => scheduler.setPaused(req.body?.paused)));
   router.post('/quiet-hours', run(req => scheduler.setQuietHours(req.body?.quietHours)));
+  router.post('/jobs/:id/snooze', run(req => scheduler.snooze(req.params.id)));
   router.post('/jobs/:id/cancel', run(req => scheduler.cancel(req.params.id)));
   router.use((_req, res) => res.status(404).json({ error: 'Unknown scheduler action.' }));
   router.use((error, _req, res, _next) => {

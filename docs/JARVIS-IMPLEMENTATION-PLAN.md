@@ -59,19 +59,19 @@ The plan is split into **7 batches of 13 items**: all **87 requested features** 
 
 | Item | Feature | Status | Current scope or next check |
 | --- | --- | --- | --- |
-| 11 | Natural-language reminders | Partial | English examples become editable drafts; expand parsing and timezone handling. |
-| 12 | Recurring reminders | Partial | Local daily, weekdays, monthly and every-N-days rules exist; fixed-zone persistence is pending. |
-| 13 | Morning briefing | Partial | On-demand local summary exists; no calendar/tasks or automatic delivery. |
-| 14 | Nightly wrap-up | Partial | On-demand local wrap-up exists; no scheduled run. |
-| 15 | Snooze with context | Partial | Browser snooze retains wording and recurrence; linked records and cross-device handling remain. |
-| 16 | Scheduled inbox | Partial | Private local one-offs have durable receipts; full job states and integrations remain. |
-| 17 | Quiet hours | Partial | Private worker has host-local quiet hours; extend to real notification channels once available. |
-| 19 | Routine builder | Planned | Start with approved, non-destructive actions and receipts. |
-| 20 | Pause-all switch | Partial | Pauses private inbox jobs; unify with routines once they exist. |
-| 41 | Calendar preview | Planned | Connect a scoped calendar and flag overlaps. |
-| 50 | Connection dashboard | Planned | Show scopes, last successful refresh, and disconnect controls. |
-| 77 | Offline essentials | Partial | Local timer/reminder tools work without a model; offline cold start and saved briefs remain. |
-| 82 | Activity timeline | Partial | Local scheduler receipts exist; a broader action and approval timeline remains. |
+| 11 | Natural-language reminders | Partial | Editable local drafts cover today/tomorrow, explicit dates, and relative requests in either word order. Ambiguous times still need confirmation. |
+| 12 | Recurring reminders | Partial | Private inbox supports fixed-zone daily, weekday, monthly and interval recurrence. Existing browser reminders remain separate and use device time. |
+| 13 | Morning briefing | Partial | On-demand and routine-receipt briefings include local reminders, decision revisits and imported appointments. No task provider or automatic delivery. |
+| 14 | Nightly wrap-up | Partial | A scheduled receipt can queue the wrap-up. Open it to see completed, carry-forward and tomorrow items; no automatic external delivery. |
+| 15 | Snooze with context | Partial | Browser snooze preserves wording and recurrence. Inbox snooze creates one delayed copy with the same routine steps and leaves the original cadence intact. |
+| 16 | Scheduled inbox | Partial | One-offs and recurring jobs have durable queued, recorded and cancelled states; external execution and its receipts remain open. |
+| 17 | Quiet hours | Partial | New quiet hours retain the named time zone and hold private inbox receipts; no notification channel yet. |
+| 19 | Routine builder | Partial | Queue ordered, allowlisted briefing and timeline steps in the private inbox. Steps run on click, not autonomously. |
+| 20 | Pause-all switch | Partial | One switch pauses both inbox jobs and scheduled routine receipts. Browser timers are unaffected. |
+| 41 | Calendar preview | Partial | Owner-tab .ics snapshot with today’s appointments and overlaps. Live provider is not connected. |
+| 50 | Connection dashboard | Partial | Calendar shows its import time, read-only scope and removal control. Multi-provider sync and permissions UI are not implemented. |
+| 77 | Offline essentials | Partial | Local tools and explicitly saved briefs work offline after open. No cold-start offline installation or sync. |
+| 82 | Activity timeline | Partial | Scheduled Inbox shows upcoming items, timestamps and receipts. A cross-feature timeline remains open. |
 
 **Exit gate:** Use the accountless workspace boundary from Batch 2; verify recurrence, quiet hours, restart and duplicate suppression. Connect calendar only with authorized access and scope. Do not report an in-app receipt as a sent notification.
 
@@ -274,14 +274,14 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 
 ## Private scheduler, navigation and phone simulation
 
-- **#16, #17, #20 (local worker):** Command Center’s Scheduled Inbox is available from the explicit [private launch mode](../README.md#run-the-private-owner-workspace-and-scheduled-inbox). The persistent worker records one-off local inbox items with cancel, pause/resume and host-local quiet hours. Overdue items are recorded once after restart or resume. This does not migrate browser reminders, execute the item’s text, send push notifications, run arbitrary routines or expose a cloud scheduler. Full job states, fixed-zone recurrence and paired-device delivery remain open.
+- **#16, #17, #20 (original local worker, extended below):** Command Center’s Scheduled Inbox is available from the explicit [private launch mode](../README.md#run-the-private-owner-workspace-and-scheduled-inbox). The persistent worker records one-off local inbox items with cancel, pause/resume and host-local quiet hours. Overdue items are recorded once after restart or resume. This does not migrate browser reminders, execute the item’s text, send push notifications, run arbitrary routines or expose a cloud scheduler. Full job states, fixed-zone recurrence and paired-device delivery remain open.
 - **#49:** Reusable prompts can be created, edited, previewed, removed and loaded into the composer in the current browser. Loading preserves line breaks and appends to an existing draft; only you can send it.
 - **#81, #85, #88 (command palette):** Ctrl/Cmd+K or the command-palette button opens a searchable list of approved navigation actions. Pin actions locally and use the keyboard to open a tool. The palette never runs model commands or external effects.
 - **Phone G0:** A test-only fake provider exercises owner-verification status, one-time approval, quiet-time and pause checks, duplicate suppression and redacted simulated receipts. It has no network or API route and cannot place any call. G1–G3 still require a verified owner destination, a configured provider, and an approved real test.
 
 ## Daily brief and local research tools
 
-- **#13–14 (local, on demand):** Open Daily Briefing in Command Center or enter `/daily-brief`. Brief Me reads due and upcoming browser reminders and decision revisit dates. Wrap Up Today also shows one-off reminders marked done, items to carry forward and tomorrow’s plans. The snapshot shows when it was collected and which local source was unavailable, if any. Calendar, task integration, automatic morning/night runs and audible delivery remain open.
+- **#13–14 (local, on demand):** Open Daily Briefing in Command Center or enter `/daily-brief`. Brief Me reads due and upcoming browser reminders and decision revisit dates. Wrap Up Today also shows one-off reminders marked done, items to carry forward and tomorrow’s plans. The snapshot shows when it was collected and which local source was unavailable, if any. The following Batch 3 update adds imported appointments, optional read-aloud and explicit offline saves. Live task/calendar providers and automatic delivery remain open.
 - **#39:** Save HTTP(S) links with titles and notes in browser-local project collections. Filtering does not query the internet or send the URL for indexing. Project labels organize saved sources; they are not access-control or tenant boundaries.
 - **#46 (formatting slice):** Paste text deliberately, preview local spacing and list cleanup, then copy the result or put it in the composer without sending. The tool does not auto-read the clipboard, retain the text after the app is closed, or summarize/translate yet.
 
@@ -307,3 +307,14 @@ Open **Jarvis Guide** in Command Center, use its command-palette entry, or type 
 **Show me** scrolls and points to the registered control inside ADVIS. You still enter the information and press the actual action button. Next and Finish advance the walkthrough, not the action. The tray shows the current step, the next step, and queued walkthroughs. Where browser speech is available, Read step narrates the current instructions only when pressed. Pause hides the pointer; Stop or Escape clears the queue. Closing Command Center also clears the guide. No model, screen-sharing permission, history access, or credentials are needed.
 
 This release does not capture your screen, guide you through other apps, operate the mouse, or auto-send anything. The external desktop and real phone pathways in the roadmap remain separate.
+
+
+## Batch 3: Local operations
+
+1. Build ADVIS, run `npm run start:private`, and open the one-time URL printed by the process. There is no ADVIS account or model key needed for this workflow.
+2. In **Scheduled Inbox**, set the first time and cadence. The current browser zone is captured when you save. Monthly repeats use the original day or the last valid day of shorter months; weekday repeats begin on the next weekday if the first date is a weekend. Daylight-saving gaps shift the affected occurrence forward, and repeated wall times use the first occurrence.
+3. Optionally add steps under **Routine builder** in the order you want them. A due item writes a receipt; open its briefing or timeline steps yourself. A paused or stopped worker catches up once per series rather than producing a backlog. Snoozing once makes a separate copy for ten minutes later, retaining the steps without changing the next scheduled repeat.
+4. **Calendar & Connections** accepts explicit UTC or supported named-zone timed .ics events and all-day entries. Recurring series, floating times, unsupported custom zones, cancelled entries and unsupported event bounds are omitted and counted. It stores only the fields needed to show appointments in the local browser. No ICS content is uploaded or written back. Removing the import clears the calendar snapshot and the current rendered briefing; calendar details are never included in the saved offline summary.
+5. Open **Daily Briefing** to read or hear an on-demand summary with local reminders, decision revisits and imported appointments. The offline save is a manually captured snapshot (up to eight items per section) that replaces the previous one. It works without internet while the app is already loaded, not as an offline app install.
+
+This slice has no live calendar or task connector, unattended external routine actions, push or phone delivery, or multi-device job sync. In-app receipts are not sent notifications. The activity timeline is for this inbox only. On-disk scheduler state belongs to one local process; calendar and offline briefing data belong to the browser profile.

@@ -5,6 +5,7 @@ import { LocalTimers } from './LocalTimers';
 import { DecisionJournal } from './DecisionJournal';
 import { SchedulerInbox } from './SchedulerInbox';
 import { PromptTemplates } from './PromptTemplates';
+import { CalendarPreview } from './CalendarPreview';
 import { DailyBrief } from './DailyBrief';
 import { SourceCollections } from './SourceCollections';
 import { TextUtility } from './TextUtility';
@@ -80,7 +81,10 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
     setReminderError('');
     setProposalNotice(reminderDraft.note ?? 'Check the details below, then confirm. Nothing has been saved yet.');
   }, [reminderDraft]);
+  const [briefRequest, setBriefRequest] = useState<{ mode: 'today' | 'wrap' } | null>(null);
+  const [calendarRevision, invalidateCalendar] = useReducer((revision: number) => revision + 1, 0);
   const [now, setNow] = useState(Date.now);
+  useEffect(() => { if (!ownerPaired) { setBriefRequest(null); stopSpeech(); } }, [ownerPaired]);
   const [brief, setBrief] = useState<Briefing | null>(null);
   const [briefError, setBriefError] = useState('');
   const [speaking, setSpeaking] = useState<'guide' | 'briefing' | null>(null);
@@ -125,7 +129,9 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
   }, [open]);
   useEffect(() => {
     if (!open || !dialog.current) return;
-    const target = section ? document.getElementById('mission-jump-' + section) : null;
+    const briefMode = section === 'brief-today' ? 'today' : section === 'brief-wrap' ? 'wrap' : null;
+    if (briefMode) setBriefRequest({ mode: briefMode });
+    const target = section ? document.getElementById('mission-jump-' + (briefMode ? 'daily' : section)) : null;
     if (target) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'start' });
@@ -209,7 +215,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="mission-title" className="m-0 text-2xl font-semibold tracking-tight text-cyan-100">Command Center</h2>
-            <p className="mt-1 text-sm text-slate-300">Your reminders, timers, traffic briefing and enrolled devices.</p>
+            <p className="mt-1 text-sm text-slate-300">Your schedule, briefings, timers and enrolled devices.</p>
           </div>
           <button type="button" aria-label="Close Command Center" onClick={onClose} className={control}><X size={18} /></button>
         </div>
@@ -259,7 +265,10 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
           </ul>}
         </section>
         <div className="grid min-w-0 content-start gap-5">
-          <div id="mission-jump-inbox" tabIndex={-1}><SchedulerInbox open={open} ownerPaired={ownerPaired} /></div>
+          <div id="mission-jump-inbox" tabIndex={-1}><SchedulerInbox key={ownerPaired ? 'paired' : 'locked'} open={open} ownerPaired={ownerPaired} onBrief={mode => {
+            setBriefRequest({ mode });
+            document.getElementById('mission-jump-daily')?.focus();
+          }} /></div>
           <section aria-labelledby="owner-workspace-title" className="min-w-0 rounded-xl border border-slate-700 p-4">
             <h3 id="owner-workspace-title" className="mb-2 text-base font-semibold">Owner workspace</h3>
             <p className="mb-3 text-sm text-slate-300">{ownerPaired ? 'This tab is paired to the local ADVIS process.' : 'This tab is not paired. Use the local terminal’s one-time setup link to unlock owner data.'}</p>
@@ -272,7 +281,14 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
           </section>
           {ownerPaired && <div id="mission-jump-memory" tabIndex={-1}><WorkspaceMemory recallDraft={recallDraft} /></div>}
           {layoutSettings}
-          <div id="mission-jump-daily" tabIndex={-1}><DailyBrief /></div>
+          <div id="mission-jump-calendar" tabIndex={-1}>
+            {ownerPaired ? <CalendarPreview now={now} onChange={() => { setBriefRequest(null); invalidateCalendar(); stopSpeech(); }} />
+              : <p className="text-sm text-slate-300">Pair the local owner tab to import a calendar.</p>}
+          </div>
+          <div id="mission-jump-daily" tabIndex={-1}><DailyBrief key={String(ownerPaired) + calendarRevision}
+            ownerPaired={ownerPaired} request={briefRequest}
+            onSpeak={speechAvailable ? text => speak('briefing', text) : undefined}
+            speaking={speaking === 'briefing'} /></div>
           <div id="mission-jump-timers" tabIndex={-1}><LocalTimers now={now} /></div>
           <div id="mission-jump-templates" tabIndex={-1}><PromptTemplates onUse={onUseDraft} /></div>
           <div id="mission-jump-decisions" tabIndex={-1}><DecisionJournal /></div>

@@ -24,7 +24,11 @@ The **Private scratchpad** and **Guest scratchpad** open a separate screen with 
 
 The standard hosted browser cannot use owner memory, history, projects, or browser chat routes; local tools remain available. Hosted owner pairing and cross-device sync are not implemented. The separately authenticated Android API is unchanged.
 
-The worker records one-off inbox items while the process is running, even with the page closed. If the computer sleeps or the process stops, due items are recorded on restart or resume when not paused or in quiet hours. It does not execute the item's text, send a notification, migrate browser reminders, or sync to other devices. Keep one worker per data file; inbox data defaults to `.data/private-scheduler.json`, with an optional `ADVIS_PRIVATE_SCHEDULER_FILE` override for a separate local file. The inbox retains up to 200 items, retiring the oldest finished or cancelled receipt only when at capacity.
+The worker records one-off and recurring inbox items while the process is running, even with the page closed. Use **Scheduled Inbox → Routine builder** to attach ordered briefing, wrap-up, or timeline steps. The worker queues those steps for you to open from the receipt; it does not execute text, send push notifications, or act in other apps. **Pause all jobs**, **Quiet hours**, or **Snooze 10 min** control this inbox, not browser timers or reminders. After missed repeats, ADVIS records one due item and jumps to the next occurrence. Recurrence follows the named time zone shown when you schedule it.
+
+Use **Calendar & Connections** to import a read-only `.ics` snapshot in the owner tab. The imported appointments appear in **Daily Briefing** along with local reminders and decision revisit dates. **Save briefing offline** stores one dated summary in this browser, excluding calendar details. Calendar is not synced and the browser app still needs to be opened before you go offline. See [Batch 3 behavior and limits](docs/JARVIS-IMPLEMENTATION-PLAN.md#batch-3-local-operations).
+
+Keep one worker per data file; inbox data defaults to `.data/private-scheduler.json`, with an optional `ADVIS_PRIVATE_SCHEDULER_FILE` override. The inbox retains up to 200 items, retiring the oldest finished or cancelled receipts at capacity.
 
 ## Deploy the mobile Core endpoint
 

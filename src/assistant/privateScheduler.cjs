@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { validRepeat, nextOccurrence, zoneOK, wallTime } = require('./schedulerClock.mjs');
 
 const MAX_JOBS = 200;
 const MAX_FILE_BYTES = 256 * 1024;
@@ -8,6 +9,9 @@ const MAX_DELAY = 366 * 24 * 60 * 60 * 1000;
 const DAY_CLOCK = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 const JOB_ID = /^[a-zA-Z0-9_-]{1,100}$/;
 const MAX_TIMESTAMP = 8_640_000_000_000_000;
+const actions = ['brief', 'wrap', 'review-inbox'];
+const validSteps = steps => Array.isArray(steps) && steps.length > 0 && steps.length <= actions.length &&
+  steps.every(step => actions.includes(step)) && new Set(steps).size === steps.length;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isTime = value => Number.isSafeInteger(value) && value >= 0 && value <= MAX_TIMESTAMP;
 const isId = value => typeof value === 'string' && JOB_ID.test(value);
@@ -23,18 +27,21 @@ function unavailable() {
 
 function validQuietHours(value) {
   return value === null || (isObject(value) && typeof value.start === 'string' && DAY_CLOCK.test(value.start) &&
-    typeof value.end === 'string' && DAY_CLOCK.test(value.end) && value.start !== value.end);
+    typeof value.end === 'string' && DAY_CLOCK.test(value.end) && value.start !== value.end && (value.zone === undefined || zoneOK(value.zone)));
 }
 
 function inQuietHours(hours, now) {
   if (!hours) return false;
-  const date = new Date(now);
-  const local = String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+  const date = new Date(hours.zone ? wallTime(now, hours.zone) : now);
+  const local = String(hours.zone ? date.getUTCHours() : date.getHours()).padStart(2, '0') + ':' + String(hours.zone ? date.getUTCMinutes() : date.getMinutes()).padStart(2, '0');
   return hours.start < hours.end ? local >= hours.start && local < hours.end : local >= hours.start || local < hours.end;
 }
 
 function validJob(job) {
   return isObject(job) && isId(job.id) && titleOK(job.title) && isTime(job.dueAt) &&
+    (job.repeat === undefined || validRepeat(job.repeat)) &&
+    (job.steps === undefined || validSteps(job.steps)) &&
+    (job.snoozed === undefined || (job.snoozed === true && job.status === 'completed')) &&
     (job.status === 'queued' && job.finishedAt === null ||
      job.status === 'completed' && isTime(job.finishedAt) && job.finishedAt >= job.dueAt ||
      job.status === 'cancelled' && isTime(job.finishedAt));
@@ -101,21 +108,45 @@ function writeState(file, state) {
 function publicState(state) {
   return {
     paused: state.paused,
-    jobs: state.jobs.map(({ id, title, dueAt, status, finishedAt }) => ({ id, title, dueAt, status, finishedAt })),
-    quietHours: state.quietHours && { start: state.quietHours.start, end: state.quietHours.end },
+    jobs: state.jobs.map(({ id, title, dueAt, status, finishedAt, repeat, steps, snoozed }) => ({
+      id, title, dueAt, status, finishedAt, ...(repeat && { repeat: { frequency: repeat.frequency, zone: repeat.zone, anchor: repeat.anchor, ...(repeat.frequency === 'interval' && { days: repeat.days }) } }),
+      ...(steps && { steps: [...steps] }), ...(snoozed && { snoozed }),
+    })),
+    quietHours: state.quietHours && { start: state.quietHours.start, end: state.quietHours.end, ...(state.quietHours.zone && { zone: state.quietHours.zone }) },
   };
 }
 
 function completeEligible(state, now) {
   if (state.paused || inQuietHours(state.quietHours, now)) return false;
   let changed = false;
+  const nextJobs = [];
   for (const job of state.jobs) {
     if (job.status !== 'queued' || job.dueAt > now) continue;
     job.status = 'completed';
     job.finishedAt = now;
+    if (job.repeat && now < Date.UTC(9998, 0, 1)) {
+      nextJobs.push({ ...job, id: randomUUID(), dueAt: nextOccurrence(job.repeat, now), status: 'queued', finishedAt: null });
+    }
     changed = true;
   }
+  if (nextJobs.length) {
+    state.jobs.push(...nextJobs);
+    if (state.jobs.length > MAX_JOBS) {
+      const discard = new Set(state.jobs.filter(job => job.status !== 'queued').sort((a, b) => a.finishedAt - b.finishedAt)
+        .slice(0, state.jobs.length - MAX_JOBS).map(job => job.id));
+      state.jobs = state.jobs.filter(job => !discard.has(job.id));
+    }
+  }
   return changed;
+}
+
+function makeRoom(state, preserveId) {
+  if (state.jobs.length < MAX_JOBS) return;
+  const oldest = state.jobs.reduce((candidate, job, index, jobs) =>
+    job.id !== preserveId && job.finishedAt !== null &&
+      (candidate < 0 || job.finishedAt < jobs[candidate].finishedAt) ? index : candidate, -1);
+  if (oldest < 0) throw schedulerError('QUEUE_FULL', 'Cancel a queued job before adding another.');
+  state.jobs.splice(oldest, 1);
 }
 
 /** One writer process per file. Completing a job records an inbox receipt only. */
@@ -141,17 +172,17 @@ function createPrivateScheduler({ file, now = Date.now }) {
       if (!titleOK(title) || !isTime(dueAt)) {
         throw schedulerError('INVALID_INPUT', 'Enter a title of up to 140 characters and a valid due time.');
       }
+      const repeat = input.repeat == null ? undefined : { frequency: input.repeat.frequency, zone: input.repeat.zone, days: input.repeat.days, anchor: dueAt };
+      const steps = input.steps;
+      if (repeat && !validRepeat(repeat)) throw schedulerError('INVALID_INPUT', 'Choose a valid repeat rule and time zone.');
+      if (steps !== undefined && !validSteps(steps)) throw schedulerError('INVALID_INPUT', 'Choose unique supported routine steps.');
       return mutate((state, time) => {
         if (dueAt < time || dueAt - time > MAX_DELAY) {
           throw schedulerError('INVALID_INPUT', 'Choose a due time within the next year.');
         }
-        if (state.jobs.length >= MAX_JOBS) {
-          const oldest = state.jobs.reduce((candidate, job, index, jobs) =>
-            job.finishedAt !== null && (candidate < 0 || job.finishedAt < jobs[candidate].finishedAt) ? index : candidate, -1);
-          if (oldest < 0) throw schedulerError('QUEUE_FULL', 'Cancel a queued job before adding another.');
-          state.jobs.splice(oldest, 1);
-        }
-        state.jobs.push({ id: randomUUID(), title, dueAt, status: 'queued', finishedAt: null });
+        makeRoom(state);
+        const firstDue = repeat?.frequency === 'weekdays' ? nextOccurrence(repeat, dueAt - 1000) : dueAt;
+        state.jobs.push({ id: randomUUID(), title, dueAt: firstDue, status: 'queued', finishedAt: null, repeat, steps });
         return true;
       });
     },
@@ -163,6 +194,21 @@ function createPrivateScheduler({ file, now = Date.now }) {
         if (job.status !== 'queued') throw schedulerError('JOB_NOT_QUEUED', 'Only queued jobs can be cancelled.');
         job.status = 'cancelled';
         job.finishedAt = time;
+        return true;
+      });
+    },
+    snooze(id) {
+      if (!isId(id)) throw schedulerError('INVALID_INPUT', 'Choose a valid job.');
+      return mutate((state, time) => {
+        const job = state.jobs.find(value => value.id === id);
+        if (!job) throw schedulerError('JOB_NOT_FOUND', 'That job was not found.');
+        if (job.status !== 'completed') throw schedulerError('JOB_NOT_RECORDED', 'Only recorded inbox items can be snoozed.');
+        if (job.snoozed) return false; // An ambiguous retry does not create a second copy.
+        const dueAt = time + 10 * 60_000;
+        if (!isTime(dueAt)) throw unavailable();
+        makeRoom(state, id);
+        job.snoozed = true;
+        state.jobs.push({ id: randomUUID(), title: job.title, dueAt, status: 'queued', finishedAt: null, steps: job.steps });
         return true;
       });
     },
@@ -180,8 +226,8 @@ function createPrivateScheduler({ file, now = Date.now }) {
       }
       return mutate(state => {
         if (hours === null ? state.quietHours === null :
-          state.quietHours?.start === hours.start && state.quietHours?.end === hours.end) return false;
-        state.quietHours = hours && { start: hours.start, end: hours.end };
+          state.quietHours?.start === hours.start && state.quietHours?.end === hours.end && state.quietHours?.zone === hours.zone) return false;
+        state.quietHours = hours && { start: hours.start, end: hours.end, ...(hours.zone && { zone: hours.zone }) };
         return true;
       });
     },

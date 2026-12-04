@@ -147,3 +147,63 @@ test('a failed atomic replacement leaves the previous inbox intact and removes t
   assert.deepEqual(readdirSync(h.dir), ['jobs.json']);
   assert.equal(h.reopen().snapshot().paused, false);
 });
+
+test('a recurring routine keeps its wall time after DST, pause, restart and a retry', t => {
+  const h = harness(t, Date.parse('2026-03-06T00:00:00Z'));
+  const dueAt = Date.parse('2026-03-07T14:00:00Z'); // 09:00 New York
+  h.worker.schedule({ title: 'Before work', dueAt, repeat: { frequency: 'daily', zone: 'America/New_York' }, steps: ['brief', 'review-inbox'] });
+  h.worker.setPaused(true);
+  h.advance(Date.parse('2026-03-09T13:01:00Z') - h.initial);
+  assert.equal(h.reopen().tick().jobs[0].status, 'queued');
+  const [completed, next] = h.reopen().setPaused(false).jobs;
+  assert.equal(completed.status, 'completed');
+  assert.deepEqual(completed.steps, ['brief', 'review-inbox']);
+  assert.equal(next.dueAt, Date.parse('2026-03-10T13:00:00Z'));
+  assert.deepEqual(h.reopen().tick().jobs, [completed, next]);
+});
+
+test('quiet hours keep their saved zone and a snooze retains routine steps but not recurrence', t => {
+  const h = harness(t, Date.parse('2026-12-02T17:00:00Z'));
+  const dueAt = h.initial + 1;
+  h.worker.setQuietHours({ start: '22:00', end: '07:00', zone: 'Asia/Kolkata' });
+  h.worker.schedule({ title: 'Evening review', dueAt, repeat: { frequency: 'weekdays', zone: 'Asia/Kolkata' }, steps: ['wrap'] });
+  h.advance(60_000);
+  assert.equal(h.worker.tick().jobs[0].status, 'queued');
+  h.advance(9 * 3_600_000);
+  const [completed, recurring] = h.reopen().tick().jobs;
+  assert.equal(completed.status, 'completed');
+  const jobs = h.worker.snooze(completed.id).jobs;
+  assert.equal(jobs[0].snoozed, true);
+  assert.deepEqual(jobs[1], recurring);
+  assert.equal(jobs[2].repeat, undefined);
+  assert.deepEqual(jobs[2].steps, ['wrap']);
+  assert.deepEqual(h.reopen().snooze(completed.id).jobs, jobs);
+});
+
+test('monthly fixed-zone cadence clamps February without drifting; routine actions are allowlisted', t => {
+  const h = harness(t, Date.parse('2026-01-02T00:00:00Z'));
+  const dueAt = Date.parse('2026-01-31T03:30:00Z');
+  const repeat = { frequency: 'monthly', zone: 'Asia/Kolkata' };
+  assert.throws(() => h.worker.schedule({ title: 'Invalid', dueAt, steps: ['browse', 'shell'] }), /supported/);
+  assert.throws(() => h.worker.schedule({ title: 'Invalid', dueAt, repeat: { ...repeat, zone: 'Not/AZone' } }), /time zone/);
+  h.worker.schedule({ title: 'Review', dueAt, repeat });
+  h.advance(dueAt - h.initial);
+  assert.equal(h.worker.tick().jobs[1].dueAt, Date.parse('2026-02-28T03:30:00Z'));
+  h.advance(28 * 86_400_000);
+  assert.equal(h.worker.tick().jobs[2].dueAt, Date.parse('2026-03-31T03:30:00Z'));
+});
+
+test('daylight gap shifts forward for only that occurrence; fold fires at the earlier time', () => {
+  const { nextOccurrence } = require('../src/assistant/schedulerClock.mjs');
+  const zone = 'America/New_York';
+  const march = Date.parse('2026-03-07T07:30:00Z');
+  const spring = { frequency: 'daily', zone, anchor: march };
+  const gap = nextOccurrence(spring, march);
+  assert.equal(gap, Date.parse('2026-03-08T07:30:00Z'));
+  assert.equal(nextOccurrence(spring, gap), Date.parse('2026-03-09T06:30:00Z'));
+  const october = Date.parse('2026-10-31T05:30:00Z');
+  const fall = { frequency: 'daily', zone, anchor: october };
+  const fold = nextOccurrence(fall, october);
+  assert.equal(fold, Date.parse('2026-11-01T05:30:00Z'));
+  assert.equal(nextOccurrence(fall, fold), Date.parse('2026-11-02T06:30:00Z'));
+});

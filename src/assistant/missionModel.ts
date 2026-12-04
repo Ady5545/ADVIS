@@ -103,14 +103,16 @@ export function proposeReminder(text: string, now: number): ReminderProposal {
   const body = text.trim().replace(/^(?:remind me\b|\/remind(?=\s|$))\s*/i, '').slice(0, 240);
   const clean = (title: string) => title.trim().replace(/^to\s+/i, '').slice(0, 140);
   const missing = (title: string): ReminderProposal => ({ title: clean(title), due: '', note: 'Choose a date and time below, then confirm the reminder.' });
-  const relative = /^(.+?)\s+in\s+(\d{1,5})\s+(minutes?|hours?|days?)\.?$/i.exec(body);
+  const relativeAfter = /^(.+?)\s+in\s+(\d{1,5})\s+(minutes?|hours?|days?)\.?$/i.exec(body);
+  const relativeBefore = /^in\s+(\d{1,5})\s+(minutes?|hours?|days?)\s+to\s+(.+)$/i.exec(body);
+  const relative = relativeAfter || (relativeBefore && ['', relativeBefore[3], relativeBefore[1], relativeBefore[2]]);
   if (relative) {
     const n = Number(relative[2]);
     const unit = relative[3].toLowerCase()[0];
     const time = new Date(now);
     if (unit === 'd') time.setDate(time.getDate() + n);
     else time.setTime(now + n * (unit === 'h' ? 3600_000 : 60_000));
-    time.setSeconds(0, 0);
+    if (time.getSeconds() || time.getMilliseconds()) time.setMinutes(time.getMinutes() + 1, 0, 0);
     const stamp = time.getTime();
     if (stamp > now && stamp - now <= MAX_HORIZON) {
       const value = toLocalInput(stamp);
@@ -120,8 +122,8 @@ export function proposeReminder(text: string, now: number): ReminderProposal {
     return missing(relative[1]);
   }
   const clock = '(\\d{1,2}(?::\\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\s*(am|pm)?';
-  const before = new RegExp('^(today|tomorrow) at ' + clock + '(?:\\s+to\\s+(.+))?$', 'i').exec(body);
-  const after = new RegExp('^(.+?)\\s+(today|tomorrow) at ' + clock + '$', 'i').exec(body);
+  const before = new RegExp('^(today|tomorrow|\\d{4}-\\d{2}-\\d{2}) at ' + clock + '(?:\\s+to\\s+(.+))?$', 'i').exec(body);
+  const after = new RegExp('^(.+?)\\s+(today|tomorrow|\\d{4}-\\d{2}-\\d{2}) at ' + clock + '$', 'i').exec(body);
   if (before || after) {
     const [day, raw, period, title] = before ? before.slice(1) : [after![2], after![3], after![4], after![1]];
     const [hours, minutes = '0'] = raw.toLowerCase().split(':');
@@ -133,8 +135,9 @@ export function proposeReminder(text: string, now: number): ReminderProposal {
     // Build the requested wall-clock time before asking Date to interpret it.
     d.setHours(12, 0, 0, 0);
     if (day.toLowerCase() === 'tomorrow') d.setDate(d.getDate() + 1);
-    const value = toLocalInput(d.getTime()).slice(0, 11) + String(h).padStart(2, '0') + ':' + minutes.padStart(2, '0');
-    try { if (parseLocalTime(value) > now) return { title: clean(title || ''), due: value }; }
+    const datePrefix = /^\d/.test(day) ? day + 'T' : toLocalInput(d.getTime()).slice(0, 11);
+    const value = datePrefix + String(h).padStart(2, '0') + ':' + minutes.padStart(2, '0');
+    try { const stamp = parseLocalTime(value); if (stamp > now && stamp - now <= MAX_HORIZON) return { title: clean(title || ''), due: value }; }
     catch { /* require an explicit corrected local time */ }
     return missing(title || '');
   }

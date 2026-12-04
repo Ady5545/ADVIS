@@ -67,3 +67,10 @@ test('local scheduling rejects nonexistent and repeated clock times in a DST zon
     assert.equal(module.exports.parseLocalTime('2026-11-01T03:30'), Date.parse('2026-11-01T08:30:00Z'));
   `], {env: {...process.env, TZ: 'America/New_York'}});
 });
+
+test('supports time-first relative reminders and explicit ISO dates without guessing invalid values', () => {
+  const now = local(12, 4) + 23_000;
+  assert.deepEqual(proposeReminder('Remind me in 20 minutes to Stretch', now), {title: 'Stretch', due: toLocalInput(local(12, 4) + 21 * 60_000)});
+  assert.deepEqual(proposeReminder('/remind Send report 2026-12-05 at 19:00', now), {title: 'Send report', due: '2026-12-05T19:00'});
+  assert.equal(proposeReminder('remind me 2026-02-30 at 8 am to Audit', now).due, '');
+});

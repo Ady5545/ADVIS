@@ -436,9 +436,13 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       openMission('memory');
       return 'Review the memory draft and choose its project before saving.';
     }
-    if (!file && /^\/daily-brief$/i.test(text.trim())) {
-      openMission('daily');
-      return 'Opening Daily Briefing.';
+    if (!file && /^(?:\/daily-brief|brief me|morning briefing)[.!?]?$/i.test(text.trim())) {
+      openMission('brief-today');
+      return 'Opening your local briefing.';
+    }
+    if (!file && /^(?:\/wrap-up|wrap up today|nightly wrap-up)[.!?]?$/i.test(text.trim())) {
+      openMission('brief-wrap');
+      return 'Opening your local wrap-up.';
     }
     const missionIntent = file ? null : routeMissionIntent(text);
     if (missionIntent) {
