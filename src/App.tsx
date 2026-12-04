@@ -12,6 +12,9 @@ import { Sidebar } from './Sidebar';
 import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
 import { useCoreStatus } from './useCoreStatus';
+import { CoreOptics } from './assistant/CoreOptics';
+import { instrumentReadout } from './assistant/consoleInstrument';
+import './assistant/consoleInstrument.css';
 import { MissionCenter } from './assistant/MissionCenter';
 import { parseLocalGuideIntent } from './assistant/jarvisGuideIntent';
 import type { GuideId } from './assistant/jarvisGuideModel';
@@ -778,6 +781,8 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
 
 
 
+  const stageReadout = instrumentReadout(systemState, playback.pending);
+
   return (
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
@@ -886,23 +891,24 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
             {!quiet && workspaceLayout.layout.showSidePanels && <div className="advis-telemetry"><SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} /></div>}
           </aside>
 
-          <section aria-labelledby="advis-core-title" className="advis-stage">
+          <section aria-labelledby="advis-core-title" className="advis-stage" data-stage-signal={stageReadout.signal}>
             <header className="advis-stage-caption">
               <span className="advis-kicker">Personal workspace</span>
-              <h1 id="advis-core-title">ADVIS Core</h1>
+              <h1 id="advis-core-title"><span>ADVIS</span> <span>Core</span></h1>
               <p>Your personal assistant and spatial workspace.</p>
+              <span className="advis-stage-state"><i aria-hidden="true" />{stageReadout.label}</span>
             </header>
-            {!quiet && <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true" />}
+            {!quiet && <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true"><CoreOptics /></div>}
             {!quiet && <div className="advis-aperture" aria-hidden="true"><i /><i /><i /><i /></div>}
             <nav className="advis-stage-access" aria-label="Quick access">
               <button type="button" onClick={() => openMission('reminders')}>
-                <CalendarDays size={16} aria-hidden="true" /><span>Reminders</span><ChevronRight size={13} aria-hidden="true" />
+                <CalendarDays size={16} aria-hidden="true" /><span>Reminders</span><small aria-hidden="true">01</small><ChevronRight size={13} aria-hidden="true" />
               </button>
               <button type="button" onClick={() => openMission('daily')}>
-                <ListChecks size={16} aria-hidden="true" /><span>Daily Briefing</span><ChevronRight size={13} aria-hidden="true" />
+                <ListChecks size={16} aria-hidden="true" /><span>Daily Briefing</span><small aria-hidden="true">02</small><ChevronRight size={13} aria-hidden="true" />
               </button>
               <button type="button" onClick={() => openMission('guide')}>
-                <Compass size={16} aria-hidden="true" /><span>Jarvis Guide</span><ChevronRight size={13} aria-hidden="true" />
+                <Compass size={16} aria-hidden="true" /><span>Jarvis Guide</span><small aria-hidden="true">03</small><ChevronRight size={13} aria-hidden="true" />
               </button>
             </nav>
           </section>

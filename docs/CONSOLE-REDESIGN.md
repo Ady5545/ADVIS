@@ -14,3 +14,9 @@ This branch reworks the web console presentation. It does not add or enable an A
 ## Verify locally
 
 Run `npm run build`, `npx tsc --noEmit`, then `npm run start:private`. Open the loopback site and check narrow mobile and wide desktop. Start a local conversation; cycle through settings and devices; open the palette and choose Timers; open Voice settings; toggle Quiet layout; confirm the composer stays outside the transcript. Use the one-time local owner link only when checking private workspace features. The standalone guest route should still have its own scratchpad and no assistant tools.
+
+## Optical console refinement
+
+The ADVIS Core stage frames the existing live projection with a vector graticule and restrained optical rails. The state marker uses the console's real listening, speaking, working, standby, and connectivity states; it is not a separate service or a simulated health readout. The sharper blue-black chrome carries through the navigation, conversation, composer, and command surfaces, while the selected theme color remains the primary accent.
+
+Quiet mode removes the projection and graticule but keeps the status in text. The only new motion is brief opacity feedback on a live state change, disabled with reduced motion. Active spatial models keep the original full-area projection.

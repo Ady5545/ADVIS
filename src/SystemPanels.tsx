@@ -40,9 +40,11 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
       setTime(new Date());
       
       const p = performance as any;
-      if (p && p.memory) {
-        setMemUsage(Math.round((p.memory.usedJSHeapSize / p.memory.jsHeapSizeLimit) * 100));
-      }
+      const used = p?.memory?.usedJSHeapSize;
+      const limit = p?.memory?.jsHeapSizeLimit;
+      setMemUsage(Number.isFinite(used) && Number.isFinite(limit) && used >= 0 && limit > 0
+        ? Math.round(Math.min(1, used / limit) * 100)
+        : null);
     }, 1000);
 
     const conn = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
