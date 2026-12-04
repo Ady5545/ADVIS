@@ -40,18 +40,18 @@ The plan is split into **7 batches of 13 items**: all **87 requested features** 
 | Item | Feature | Status | Current scope or next check |
 | --- | --- | --- | --- |
 | 18 | Timers and stopwatch | Built | Named countdowns and stopwatch recover from browser refresh. |
-| 21 | Explicit recall | Planned | Ship and verify explicit save of original wording and date in the correct scope. |
-| 22 | Memory editor | Planned | Verify owner-scoped review, edits and deletion before promoting existing memory tooling. |
-| 23 | Memory provenance | Planned | Connect recalled entries to authorized sources. |
-| 24 | Project-scoped context | Planned | Enforce project boundaries before retrieval. |
-| 25 | Private conversation mode | Planned | Exclude private turns from durable history, recall and sync. |
+| 21 | Explicit recall | Built | Explicit “Remember that…” drafts preserve wording and offer project confirmation. |
+| 22 | Memory editor | Built | Edit and delete facts in the owner-gated browser editor. |
+| 23 | Memory provenance | Partial | Preserves original wording, timestamp and a user-supplied source label; automatic file/conversation provenance remains. |
+| 24 | Project-scoped context | Partial | Exact project filtering in the local memory editor and local owner model context; hosted paired sync remains open. |
+| 25 | Private conversation mode | Partial | Private scratchpad is temporary with no model, history writes, or sync; full private AI conversation is not implemented. |
 | 26 | Decision journal | Built | Record decision, reason and revisit date locally. |
-| 27 | Preference expiry | Planned | Add effective dates and distinguish session-only preferences. |
-| 28 | Conflicting memories | Planned | Ask which version is current. |
-| 29 | Context preview | Planned | Show selected context and allow exclusion. |
-| 30 | Memory export | Planned | Export readable owner-scoped data. |
-| 79 | Shared-device guest mode | Planned | Use isolated guest state with no access to private records. |
-| 87 | Saved workspace layouts | Planned | Save visible panels per workspace without leaking private data. |
+| 27 | Preference expiry | Partial | Dated local preferences are excluded after expiry; reusable session-only AI preferences remain. |
+| 28 | Conflicting memories | Built | Conflicting local entries are shown and excluded from the preview until resolved. |
+| 29 | Context preview | Partial | Pick and exclude local memories in a preview; it is not sent to the model. |
+| 30 | Memory export | Built | Readable export of the selected project’s browser-local memories. |
+| 79 | Shared-device guest mode | Partial | Isolated scratchpad does not load storage or owner tools; lending-device security still needs browser/OS separation. |
+| 87 | Saved workspace layouts | Built | Save or reset panel choices by active workspace in the paired browser. |
 
 **Exit gate:** Finish the owner-only workspace foundation and device-pairing boundary without a login screen. Verify public visitors, guests, private turns and different projects cannot retrieve one another’s data.
 
@@ -274,7 +274,7 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 
 ## Private scheduler, navigation and phone simulation
 
-- **#16, #17, #20 (local worker):** Command Center’s Scheduled Inbox is available from the explicit [private launch mode](../README.md#run-the-private-scheduled-inbox). The persistent worker records one-off local inbox items with cancel, pause/resume and host-local quiet hours. Overdue items are recorded once after restart or resume. This does not migrate browser reminders, execute the item’s text, send push notifications, run arbitrary routines or expose a cloud scheduler. Full job states, fixed-zone recurrence and paired-device delivery remain open.
+- **#16, #17, #20 (local worker):** Command Center’s Scheduled Inbox is available from the explicit [private launch mode](../README.md#run-the-private-owner-workspace-and-scheduled-inbox). The persistent worker records one-off local inbox items with cancel, pause/resume and host-local quiet hours. Overdue items are recorded once after restart or resume. This does not migrate browser reminders, execute the item’s text, send push notifications, run arbitrary routines or expose a cloud scheduler. Full job states, fixed-zone recurrence and paired-device delivery remain open.
 - **#49:** Reusable prompts can be created, edited, previewed, removed and loaded into the composer in the current browser. Loading preserves line breaks and appends to an existing draft; only you can send it.
 - **#81, #85, #88 (command palette):** Ctrl/Cmd+K or the command-palette button opens a searchable list of approved navigation actions. Pin actions locally and use the keyboard to open a tool. The palette never runs model commands or external effects.
 - **Phone G0:** A test-only fake provider exercises owner-verification status, one-time approval, quiet-time and pause checks, duplicate suppression and redacted simulated receipts. It has no network or API route and cannot place any call. G1–G3 still require a verified owner destination, a configured provider, and an approved real test.
@@ -291,3 +291,9 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 - Speech interruption works from the stop control, Escape outside dialogs, or starting dictation. Replies are available in full as text without a fake typing or audio animation. Wake mode stays off until explicitly armed and never sends a draft automatically.
 - Mixed reply audio chooses English/Hindi speech segments; the recorder uses a separately selectable single browser locale. Preview pronunciation uses the selected reply voices. Voice availability, exact pronunciation and recognition accuracy depend on the actual browser and device.
 - Chromium was exercised with simulated microphone and playback events; provider-request checks used a fake model. Physical microphone/audio output and a configured live model remain the final verification gates.
+
+## Batch 2 verification record
+
+- The local ADVIS process issues a short-lived, one-use owner setup link, kept out of HTTP URLs and cleared from the address bar. Owner authorization is limited to the paired local tab. Public browser requests cannot access legacy owner memory, projects, history, browser conversation routes, or the private scheduler. Existing authenticated mobile endpoints are separate.
+- The owner browser can save original wording, source labels and dated preferences by project, inspect or resolve conflicts, build a selective preview and export the selected project. The new browser editor does not inject its records into chat. The legacy local model path uses only the selected project's legacy memory and conversation scope and no longer infers durable facts from owner turns. Indirect device prompt relay cannot inherit the owner tab's authority.
+- Private and Guest open a temporary scratchpad that does not mount the owner app or call the model, memory, or device APIs. It is not a full private AI conversation or a replacement for a separate browser profile on a shared device. Remote owner pairing and cross-device memory sync remain open. No production data or real paired laptop was used in verification.

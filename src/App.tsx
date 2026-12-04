@@ -1,3 +1,5 @@
+import { ownerWorkspaceFetch, lockOwnerWorkspace } from './assistant/ownerWorkspace';
+import { useWorkspaceLayout, WorkspaceLayoutSettings } from './assistant/WorkspaceLayoutSettings';
 import React, { useState, useEffect, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { EffectComposer, Bloom, ChromaticAberration, Noise } from '@react-three/postprocessing';
@@ -102,7 +104,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
   }
 }
 
-export default function App() {
+export default function App({ ownerWorkspace = { paired: false } }: { ownerWorkspace?: { paired: boolean; error?: string } }) {
   const coreStatus = useCoreStatus();
   const { quiet, setQuiet, reducedMotion } = useConsoleAccessibility();
   const [networkOffline, setNetworkOffline] = useState(() => !navigator.onLine);
@@ -124,6 +126,7 @@ export default function App() {
     window.addEventListener('keydown', openFromKeyboard);
     return () => window.removeEventListener('keydown', openFromKeyboard);
   }, [missionOpen]);
+  const [recallDraft, setRecallDraft] = useState<{ wording: string } | null>(null);
   const [reminderDraft, setReminderDraft] = useState<(ReminderProposal & { request: string }) | null>(null);
   const [turnState, setSystemState] = useState<SystemState>('ONLINE');
   const [draft, setDraft] = useState('');
@@ -189,6 +192,7 @@ export default function App() {
   const [strictSecurity, setStrictSecurity] = useState<boolean>(false);
   const [cvEnabled, setCvEnabled] = useState<boolean>(false);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const workspaceLayout = useWorkspaceLayout(activeProjectId ? 'project:' + activeProjectId : 'personal', !ownerWorkspace.paired);
   const [activeLearningSession, setActiveLearningSession] = useState<LearningSession | null>(null);
   const [recentActions, setRecentActions] = useState<Array<{ type: string; target?: string | null; name?: string | null; timestamp: number }>>([]);
 
@@ -265,9 +269,10 @@ export default function App() {
   };
 
   const handleCleanSlate = async () => {
+    if (!ownerWorkspace.paired) return;
     setMessages([]);
     try {
-      await fetch('/api/advis', {
+      await ownerWorkspaceFetch('/api/advis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: "clear chat", mode: "normal", deviceId: localStorage.getItem('advis_device_id'), conversationId: currentConversationId })
@@ -376,7 +381,7 @@ export default function App() {
   const conversationStorageKey = () => `advis_active_conversation_${localStorage.getItem('advis_device_id') || 'default'}`;
 
   const fetchHistory = async (conversationId: string) => {
-    const res = await fetch(`/api/history/${encodeURIComponent(conversationId)}`);
+    const res = await ownerWorkspaceFetch(`/api/history/${encodeURIComponent(conversationId)}`);
     if (!res.ok) throw new Error('Conversation history could not be loaded');
     const data = await res.json();
     return Array.isArray(data) ? data.map((m: any) => ({ ...m, timestamp: Number(m.timestamp) || Date.now() })) : [];
@@ -413,6 +418,11 @@ export default function App() {
       return 'Review the reminder draft in Command Center.';
     }
 
+    if (ownerWorkspace.paired && !file && /^remember that\s+\S/i.test(text.trim())) {
+      setRecallDraft({ wording: text });
+      openMission('memory');
+      return 'Review the memory draft and choose its project before saving.';
+    }
     if (!file && /^\/daily-brief$/i.test(text.trim())) {
       openMission('daily');
       return 'Opening Daily Briefing.';
@@ -437,6 +447,12 @@ export default function App() {
       return "Engineering Mode activated. Spatial telemetry and diagnostics HUD online.";
     }
     
+    if (!ownerWorkspace.paired) {
+      const reply = 'This tab is not paired to the private ADVIS workspace. Local tools still work in Command Center.';
+      setMessages(prev => [...prev, { role: 'assistant', content: reply, timestamp: Date.now() }]);
+      return reply;
+    }
+
     inFlight.current = true;
     
     let displayMessage = text;
@@ -481,10 +497,10 @@ export default function App() {
         isEngineeringMode,
         systemState,
         recentActions,
-        recentConversation: messages.slice(-5).map(m => ({ role: m.role, content: m.content }))
+        recentConversation: []
       };
 
-      const res = await fetch('/api/advis', {
+      const res = await ownerWorkspaceFetch('/api/advis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -658,17 +674,8 @@ export default function App() {
       const requestText = String(detail.text || "").trim();
       if (!requestText || typeof detail.respond !== "function") return;
 
-      // Keep conversational relay separate from remote execution. Device-control
-      // requests must use the explicit approval flow in the Devices panel.
-      if (/\b(open|launch|close|lock|shutdown|restart|take a screenshot|create a folder|run a command|execute|show|display|project|hologram|load|present|demonstrate|explode|hide model|close model|move component|rotate component|scale component|showcase mode|inspection mode|demo mode)\b/i.test(requestText)) {
-        await detail.respond("Message received. This appears to request a device action. Please send it through Remote ADVIS Control so this device can ask for approval before acting.");
-        return;
-      }
-
-      const reply = await handleSendMessage(
-        "A message from another ADVIS device (" + String(detail.fromDeviceName || "ADVIS device") + "): " + requestText
-      );
-      await detail.respond(reply || "This ADVIS instance is currently busy. Please try again shortly.");
+      // Device-pairing and tab signals do not grant authority over this owner session.
+      await detail.respond("Private workspace chat is not available through the device prompt relay.");
     };
 
     const handleRemoteControl = (event: Event) => {
@@ -821,13 +828,15 @@ export default function App() {
           </div>
           
           <div className="flex-1 flex justify-center lg:justify-between relative">
-            <div className={`hidden ${quiet ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
+            <div className={`hidden ${quiet || !workspaceLayout.layout.showSidePanels ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
               <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
             <div className={`w-full max-w-[450px] flex flex-col h-full pt-16 lg:pt-0 pb-[140px] md:pb-[120px] transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-16 opacity-0 scale-95 pointer-events-none' : 'transform translate-y-0 opacity-100 scale-100 pointer-events-auto'}`}>
-              <ChatPanel messages={messages} systemState={systemState} reducedMotion={reducedMotion} />
+              {workspaceLayout.layout.showConversation ? <ChatPanel messages={messages} systemState={systemState} reducedMotion={reducedMotion} /> :
+                <button type="button" className="self-start rounded-md border border-cyan-400 px-3 py-2 text-cyan-100"
+                  onClick={() => workspaceLayout.setLayout({ ...workspaceLayout.layout, showConversation: true })}>Show conversation</button>}
             </div>
-            <div className={`hidden ${quiet ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
+            <div className={`hidden ${quiet || !workspaceLayout.layout.showSidePanels ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
               <SystemPanels side="right" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
           </div>
@@ -1077,6 +1086,11 @@ export default function App() {
         open={missionOpen}
         reminderDraft={reminderDraft}
         section={missionSection}
+        ownerPaired={ownerWorkspace.paired}
+        recallDraft={recallDraft}
+        pairingError={ownerWorkspace.error}
+        onLock={() => void lockOwnerWorkspace().catch(() => { /* the tab is cleared in finally */ })}
+        layoutSettings={<WorkspaceLayoutSettings workspaceLabel={activeProjectId ? 'Active project' : 'Personal workspace'} {...workspaceLayout} />}
         onUseDraft={text => {
           setDraft(current => current.trim() ? current.trimEnd() + '\n\n' + text : text);
           setMissionOpen(false);
@@ -1089,6 +1103,7 @@ export default function App() {
 
       <ViewModal 
         currentView={currentView} 
+        ownerPaired={ownerWorkspace.paired}
         setView={setCurrentView} 
         messages={messages} 
         onOpenConversation={handleOpenConversation}

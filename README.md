@@ -14,9 +14,15 @@ npm start
 
 The server listens on `process.env.PORT` when supplied by a hosting provider, and falls back to port 3000 for local use. `GET /health` returns a small deployment health response.
 
-## Run the private Scheduled Inbox
+## Run the private owner workspace and Scheduled Inbox
 
-After building, run `npm run start:private` and open the printed address, normally `http://127.0.0.1:3000`. In Command Center, open **Scheduled Inbox**. This is an opt-in local install mode, binds only to IPv4 loopback, and does not require a model, account, phone connection, or keys. Use it directly, not through a proxy or tunnel. Standard hosted and mobile deployments do not enable it.
+After building, run `npm run start:private` on your computer and open the **one-time owner setup link** printed by that process. It binds only to IPv4 loopback (normally `127.0.0.1:3000`). The link expires in ten minutes or after use; it pairs that browser tab without an ADVIS account. The tab can reload while the process remains running. To pair a fresh tab, restart the process for a new link. Keep the terminal and setup link private. Use the address directly, not through a proxy or tunnel.
+
+In Command Center you can use **Workspace memory**, **Workspace layout**, or **Scheduled Inbox**, and lock the owner tab. Typing `Remember that …` opens a local memory draft to review and save under a project. Workspace memory, layouts and the inbox do not require a model API key. A configured general answer model is still separate.
+
+The **Private scratchpad** and **Guest scratchpad** open a separate screen with temporary notes only: no model calls, owner tools, or durable history. They are not browser or OS security boundaries. Before lending a computer, close or lock the owner tab and use a separate browser profile if you need protection from direct access to browser storage. Browser-local notes are not encrypted or synced by this feature.
+
+The standard hosted browser cannot use owner memory, history, projects, or browser chat routes; local tools remain available. Hosted owner pairing and cross-device sync are not implemented. The separately authenticated Android API is unchanged.
 
 The worker records one-off inbox items while the process is running, even with the page closed. If the computer sleeps or the process stops, due items are recorded on restart or resume when not paused or in quiet hours. It does not execute the item's text, send a notification, migrate browser reminders, or sync to other devices. Keep one worker per data file; inbox data defaults to `.data/private-scheduler.json`, with an optional `ADVIS_PRIVATE_SCHEDULER_FILE` override for a separate local file. The inbox retains up to 200 items, retiring the oldest finished or cancelled receipt only when at capacity.
 
@@ -32,6 +38,6 @@ After deployment, verify `GET https://YOUR-SERVICE/health` reports `status: ok`.
 - `GET /api/mobile/health` — verifies the mobile token without spending an AI request.
 - `POST /api/mobile/advis` — forwards a prompt to the existing ADVIS turn-processing code.
 
-The existing browser routes `/api/advis` and `/api/jarvis` remain unchanged for the web interface. The mobile routes are protected separately so a public service does not expose the phone's bearer token or require a Gemini key in the APK.
+The browser endpoints `/api/advis` and `/api/jarvis` now require a paired local owner tab. Android continues to use the separate bearer-token endpoints, so the mobile contract does not depend on browser pairing or a Gemini key in the APK.
 
 **Important:** The included host blueprint does not make the service live automatically. A hosting account must import the Blueprint and the required secrets must be entered in its environment settings. Free web services may sleep while idle, and local JSON persistence can be ephemeral on hosts without a persistent disk.

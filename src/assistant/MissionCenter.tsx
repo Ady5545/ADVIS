@@ -1,3 +1,4 @@
+import { WorkspaceMemory } from './WorkspaceMemory';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Bell, Radio, Monitor, X } from 'lucide-react';
 import { LocalTimers } from './LocalTimers';
@@ -20,11 +21,16 @@ const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { da
 const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
   ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
 
-export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section }: {
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
   reminderDraft: (ReminderProposal & { request: string }) | null;
   onUseDraft: (text: string) => void;
   section: string | null;
+  ownerPaired: boolean;
+  recallDraft: { wording: string } | null;
+  pairingError?: string;
+  onLock: () => void;
+  layoutSettings: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
@@ -193,7 +199,19 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
           </ul>}
         </section>
         <div className="grid min-w-0 content-start gap-5">
-          <div id="mission-jump-inbox" tabIndex={-1}><SchedulerInbox open={open} /></div>
+          <div id="mission-jump-inbox" tabIndex={-1}><SchedulerInbox open={open} ownerPaired={ownerPaired} /></div>
+          <section aria-labelledby="owner-workspace-title" className="min-w-0 rounded-xl border border-slate-700 p-4">
+            <h3 id="owner-workspace-title" className="mb-2 text-base font-semibold">Owner workspace</h3>
+            <p className="mb-3 text-sm text-slate-300">{ownerPaired ? 'This tab is paired to the local ADVIS process.' : 'This tab is not paired. Use the local terminal’s one-time setup link to unlock owner data.'}</p>
+            {pairingError && <p role="alert" className="mb-3 text-sm text-amber-200">{pairingError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <a className={control} href="/?mode=private" target="_blank" rel="noopener noreferrer">Private scratchpad</a>
+              <a className={control} href="/?mode=guest" target="_blank" rel="noopener noreferrer">Guest scratchpad</a>
+              {ownerPaired && <button type="button" className={control} onClick={onLock}>Lock owner workspace</button>}
+            </div>
+          </section>
+          {ownerPaired && <div id="mission-jump-memory" tabIndex={-1}><WorkspaceMemory recallDraft={recallDraft} /></div>}
+          {layoutSettings}
           <div id="mission-jump-daily" tabIndex={-1}><DailyBrief /></div>
           <div id="mission-jump-timers" tabIndex={-1}><LocalTimers now={now} /></div>
           <div id="mission-jump-templates" tabIndex={-1}><PromptTemplates onUse={onUseDraft} /></div>

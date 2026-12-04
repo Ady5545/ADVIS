@@ -1,3 +1,4 @@
+import { ownerWorkspaceFetch } from './assistant/ownerWorkspace';
 import { MemoryEntry, ProjectContext, MemoryCategory } from './MemoryTypes';
 
 class MemoryService {
@@ -5,13 +6,13 @@ class MemoryService {
 
   async getMemories(projectId?: string): Promise<MemoryEntry[]> {
     const url = projectId ? `${this.baseUrl}?projectId=${encodeURIComponent(projectId)}` : this.baseUrl;
-    const res = await fetch(url);
+    const res = await ownerWorkspaceFetch(url);
     if (!res.ok) throw new Error('Failed to fetch memories');
     return res.json();
   }
 
   async createMemory(data: Partial<MemoryEntry>): Promise<MemoryEntry> {
-    const res = await fetch(this.baseUrl, {
+    const res = await ownerWorkspaceFetch(this.baseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -21,7 +22,7 @@ class MemoryService {
   }
 
   async updateMemory(id: string, data: Partial<MemoryEntry>): Promise<MemoryEntry> {
-    const res = await fetch(`${this.baseUrl}/${id}`, {
+    const res = await ownerWorkspaceFetch(`${this.baseUrl}/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -31,7 +32,7 @@ class MemoryService {
   }
 
   async deleteMemory(id: string): Promise<void> {
-    const res = await fetch(`${this.baseUrl}/${id}`, {
+    const res = await ownerWorkspaceFetch(`${this.baseUrl}/${id}`, {
       method: 'DELETE'
     });
     if (!res.ok) throw new Error('Failed to delete memory');
@@ -40,7 +41,7 @@ class MemoryService {
   async searchMemories(query: string, projectId?: string): Promise<MemoryEntry[]> {
     let url = `${this.baseUrl}/search?q=${encodeURIComponent(query)}`;
     if (projectId) url += `&projectId=${encodeURIComponent(projectId)}`;
-    const res = await fetch(url);
+    const res = await ownerWorkspaceFetch(url);
     if (!res.ok) throw new Error('Failed to search memories');
     return res.json();
   }
@@ -55,13 +56,13 @@ class MemoryService {
 
   // Projects
   async getProjects(): Promise<ProjectContext[]> {
-    const res = await fetch('/api/projects');
+    const res = await ownerWorkspaceFetch('/api/projects');
     if (!res.ok) throw new Error('Failed to fetch projects');
     return res.json();
   }
 
   async createProject(data: Partial<ProjectContext>): Promise<ProjectContext> {
-    const res = await fetch('/api/projects', {
+    const res = await ownerWorkspaceFetch('/api/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -71,7 +72,7 @@ class MemoryService {
   }
 
   async updateProject(id: string, data: Partial<ProjectContext>): Promise<ProjectContext> {
-    const res = await fetch(`/api/projects/${id}`, {
+    const res = await ownerWorkspaceFetch(`/api/projects/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -81,7 +82,7 @@ class MemoryService {
   }
 
   async deleteProject(id: string): Promise<void> {
-    const res = await fetch(`/api/projects/${id}`, {
+    const res = await ownerWorkspaceFetch(`/api/projects/${id}`, {
       method: 'DELETE'
     });
     if (!res.ok) throw new Error('Failed to delete project');

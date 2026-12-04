@@ -7,12 +7,12 @@ const statusByCode = {
   QUEUE_FULL: 409,
 };
 
-function privateSchedulerRouter(scheduler) {
+function privateSchedulerRouter(scheduler, authorize = () => false) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const host = '127.0.0.1:' + req.socket.localPort;
-    if (!scheduler || req.socket.remoteAddress !== '127.0.0.1' ||
+    if (!scheduler || !authorize(req) || req.socket.remoteAddress !== '127.0.0.1' ||
         req.headers.host !== host || req.headers['x-advis-local'] !== 'scheduler-v1' ||
         (req.headers.origin !== undefined && req.headers.origin !== 'http://' + host) ||
         ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'].some(key => req.headers[key] !== undefined)) {

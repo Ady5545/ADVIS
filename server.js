@@ -21,12 +21,25 @@ const { validateSessionSignal } = require("./src/DeviceNetworkSessionSecurity.cj
 
 const { privateSchedulerRouter } = require("./src/assistant/privateSchedulerRouter.cjs");
 const { createPrivateScheduler } = require("./src/assistant/privateScheduler.cjs");
+const { createLocalOwnerWorkspace, ownerWorkspaceRouter } = require("./src/assistant/localOwnerWorkspace.cjs");
+const { selectOwnerContext } = require("./src/assistant/ownerContext.cjs");
 
-async function createApp({ privateScheduler = null, serveBuilt = false } = {}) {
+async function createApp({ privateScheduler = null, ownerWorkspace = null, serveBuilt = false, dataDirectory = null } = {}) {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
-  app.use('/api/private/scheduler', privateSchedulerRouter(privateScheduler));
+  app.use('/api/owner', ownerWorkspaceRouter(ownerWorkspace));
+  app.use('/api/private/scheduler', privateSchedulerRouter(privateScheduler, req => ownerWorkspace?.authorize(req)));
+  // Never parse a public browser's private-data request or fetch owner cloud state for it.
+  const ownerRoutes = ["/api/memory", "/api/projects", "/api/history", "/api/advis", "/api/jarvis"];
+  app.use(ownerRoutes, (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!ownerWorkspace?.authorize(req)) {
+      return res.status(403).json({ status: "unauthorized", reply: "Private workspace unavailable. Open the owner setup link from the local ADVIS terminal." });
+    }
+    req.advisOwnerBrowser = true;
+    next();
+  });
   app.use(express.json({ limit: '50mb' }));
 
   // Lightweight health endpoint used by the host and deployment checks.
@@ -82,7 +95,7 @@ async function createApp({ privateScheduler = null, serveBuilt = false } = {}) {
 
 
   // Vercel functions have an ephemeral filesystem. Use /tmp there to avoid read-only deployment writes; local development keeps .data in the project. Durable cross-instance memory requires an external database.
-  const dataDir = process.env.VERCEL ? path.join("/tmp", "advis-data") : path.join(process.cwd(), ".data");
+  const dataDir = dataDirectory || (process.env.VERCEL ? path.join("/tmp", "advis-data") : path.join(process.cwd(), ".data"));
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
@@ -115,15 +128,17 @@ async function createApp({ privateScheduler = null, serveBuilt = false } = {}) {
 
   const OWNER_HISTORY_KEY = "primary";
   const isLocalDevelopment = !process.env.VERCEL && process.env.NODE_ENV !== "production";
-  let firebaseMemoryStore = null;
+  let configuredFirebaseStore = null;
   let firebaseSetupError = null;
   try {
-    firebaseMemoryStore = createFirebaseMemoryStore();
+    configuredFirebaseStore = createFirebaseMemoryStore();
   } catch (error) {
     firebaseSetupError = error;
     console.error("[ADVIS Firebase] Configuration error:", error.message);
   }
 
+  // The explicit local owner runtime must not migrate its local files to cloud memory.
+  const firebaseMemoryStore = ownerWorkspace ? null : configuredFirebaseStore;
   let firebaseWriteChain = Promise.resolve();
 
   async function loadCloudState() {
@@ -164,10 +179,7 @@ async function createApp({ privateScheduler = null, serveBuilt = false } = {}) {
   }
 
   async function refreshCloudState(req, res, next) {
-    // ADVIS is intentionally open: loading the interface and using the core
-    // never depends on a browser pairing cookie or a sign-in flow. Cloud memory
-    // is an optional enhancement; if unavailable, continue with this instance's
-    // in-memory state rather than blocking the entire assistant.
+    // Only authenticated routes reach cloud refresh. The local owner runtime never syncs.
     if (!firebaseMemoryStore) return next();
     try {
       await loadCloudState();
@@ -202,14 +214,12 @@ async function createApp({ privateScheduler = null, serveBuilt = false } = {}) {
     return write;
   }
 
-  // Direct-access mode: no browser pairing, account, sign-in, or owner cookie.
-  // Firebase is used for shared persistence when configured, but never gates access.
-  app.use(["/api/memory", "/api/projects", "/api/history", "/api/advis", "/api/jarvis"], refreshCloudState);
+  app.use(ownerRoutes, refreshCloudState);
 
   // --- PRIVATE ADVIS DEVICE NETWORK ---
   // Vercel functions are stateless, so Firestore is the durable relay.
   // Devices poll for commands; no long-lived WebSocket server is required.
-  const networkStore = firebaseMemoryStore;
+  const networkStore = configuredFirebaseStore;
 
   async function enforceNetworkRateLimit(res, networkId, deviceId, action, limit, windowMs) {
     const result = await networkStore.consumeNetworkRateLimit(networkId, deviceId, action, limit, windowMs);
@@ -756,14 +766,14 @@ async function createApp({ privateScheduler = null, serveBuilt = false } = {}) {
 
   let aiInstance = null;
 
-  function getRelevantMemories(userMessage, activeProjectId) {
-    if (!advisMemories.length) return "";
+  function getRelevantMemories(userMessage, activeProjectId, records = advisMemories) {
+    if (!records.length) return "";
     const stopWords = new Set(["the", "and", "for", "with", "that", "this", "have", "from", "about", "into", "what", "when", "where", "your", "you", "are", "was", "were", "does", "will", "would", "could", "should", "please", "make", "want"]);
     const words = String(userMessage || "").toLowerCase().match(/[a-z0-9_-]{3,}/g) || [];
     const queryTokens = Array.from(new Set(words.filter(word => !stopWords.has(word))));
     const currentProject = activeProjectId || null;
 
-    const scored = advisMemories.map(memory => {
+    const scored = records.map(memory => {
       const tags = Array.isArray(memory.tags) ? memory.tags : [];
       const memoryText = (String(memory.content || "") + " " + tags.join(" ")).toLowerCase();
       const memoryTokens = new Set(memoryText.match(/[a-z0-9_-]{3,}/g) || []);
@@ -1630,8 +1640,13 @@ Output JSON only, in this exact format:
     const conversationKey = /^[A-Za-z0-9_-]{8,120}$/.test(requestedId)
       ? requestedId
       : (isLocalDevelopment ? String(_clientDeviceId || "default") : OWNER_HISTORY_KEY);
-    const deviceId = conversationKey;
-    if (!chatHistories[deviceId]) chatHistories[deviceId] = [];
+    const localOwner = req.advisOwnerBrowser === true;
+    const ownerContext = localOwner ? selectOwnerContext({
+      memories: advisMemories, projects: advisProjects, histories: chatHistories,
+      requestedProject: activeProjectId, conversationId: requestedId,
+    }) : null;
+    const deviceId = ownerContext?.key ?? conversationKey;
+    if (!Array.isArray(chatHistories[deviceId])) chatHistories[deviceId] = [];
 
     const clientContext = clientButlerContext || {
       activeProjectId,
@@ -1644,7 +1659,7 @@ Output JSON only, in this exact format:
 
     // Conversation transcripts stay separate in the interface, but ADVIS can
     // consult a compact cross-device window of recent discussion as context.
-    const sharedRecentConversation = Object.entries(chatHistories || {})
+    const sharedRecentConversation = ownerContext ? ownerContext.recent : Object.entries(chatHistories || {})
       .flatMap(([sourceConversationId, entries]) => (Array.isArray(entries) ? entries : []).map(entry => ({
         role: entry.role,
         content: entry.content,
@@ -1656,6 +1671,7 @@ Output JSON only, in this exact format:
 
     const butlerContext = {
       ...clientContext,
+      ...(ownerContext ? { activeProjectId: ownerContext.projectId } : {}),
       recentConversation: sharedRecentConversation
     };
 
@@ -1667,26 +1683,32 @@ Output JSON only, in this exact format:
         deviceId,
         image,
         butlerContext,
-        advisMemories,
-        advisProjects,
+        advisMemories: ownerContext?.memories ?? advisMemories,
+        advisProjects: ownerContext?.projects ?? advisProjects,
         chatHistories,
         saveData,
-        getRelevantMemories,
+        getRelevantMemories: ownerContext
+          ? (query) => getRelevantMemories(query, ownerContext.projectId, ownerContext.memories)
+          : getRelevantMemories,
         getGeminiClient,
         SPATIAL_REGISTRY,
         MODEL_SYNONYMS,
         SCIENTIFIC_ENTITIES,
         detectSpatialAction,
         resolveScientificEntityServer,
-        handleMemoryAgent,
+        handleMemoryAgent: localOwner
+          ? (query, projectId) => query.toLowerCase().startsWith('switch to the ') || query.toLowerCase().includes('what is my active project')
+            ? handleMemoryAgent(query, projectId)
+            : "Use Workspace Memory in Command Center to review or explicitly save a memory. This turn did not change the saved facts."
+          : handleMemoryAgent,
         handleExecutionAgent,
         handleHelioMotionAgent,
         handleLocalIntelAgent,
         masterBrainRoute
       });
 
-      // Memory extraction is part of the turn's durable write path, not a fire-and-forget task.
-      await evaluateAndStoreMemory(message, butlerContext ? butlerContext.activeProjectId : null);
+      // The local owner's workspace saves new facts only through an explicit editor action.
+      if (!localOwner) await evaluateAndStoreMemory(message, butlerContext ? butlerContext.activeProjectId : null);
       await saveData();
       return res.json(result);
     } catch (err) {
@@ -1730,10 +1752,15 @@ if (require.main === module) {
     const scheduler = privateMode ? createPrivateScheduler({
       file: process.env.ADVIS_PRIVATE_SCHEDULER_FILE || path.join(process.cwd(), '.data', 'private-scheduler.json')
     }) : null;
-    return createApp({ privateScheduler: scheduler, serveBuilt: privateMode }).then(app => {
+    const ownerWorkspace = privateMode ? createLocalOwnerWorkspace() : null;
+    return createApp({ privateScheduler: scheduler, ownerWorkspace, serveBuilt: privateMode }).then(app => {
       const server = app.listen(port, host, () => {
         console.log(privateMode ? 'ADVIS private scheduler and web app: http://' + host + ':' + port
           : 'ADVIS Core listening on port ' + port);
+        if (ownerWorkspace) {
+          console.log('Open this one-time owner setup link in your private browser tab (expires in 10 minutes):');
+          console.log('http://' + host + ':' + port + '/#owner-setup=' + ownerWorkspace.setupSecret);
+        }
         if (scheduler) {
           let warned = false;
           const tick = () => {

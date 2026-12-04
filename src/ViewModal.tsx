@@ -1,10 +1,11 @@
+import { ownerWorkspaceFetch } from './assistant/ownerWorkspace';
 import React, { useState, useEffect } from 'react';
 import { X, BrainCircuit, History, FolderOpen, MonitorSmartphone, Settings2, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChatMessage } from './App';
 
 export function ViewModal({ 
-  currentView, 
+  currentView, ownerPaired,
   setView, 
   messages, 
   onOpenConversation,
@@ -24,6 +25,7 @@ export function ViewModal({
   cvEnabled,
   setCvEnabled
 }: { 
+  ownerPaired: boolean,
   currentView: string, 
   setView: (id: string) => void, 
   messages: ChatMessage[], 
@@ -55,10 +57,10 @@ export function ViewModal({
   const [historyLoading, setHistoryLoading] = useState(false);
 
   useEffect(() => {
-    if (currentView !== 'history') return;
+    if (currentView !== 'history' || !ownerPaired) return;
     let active = true;
     setHistoryLoading(true);
-    fetch('/api/history?mode=list')
+    ownerWorkspaceFetch('/api/history?mode=list')
       .then(response => {
         if (!response.ok) throw new Error('History index unavailable');
         return response.json();
@@ -67,7 +69,7 @@ export function ViewModal({
       .catch(error => console.warn('History index could not be loaded:', error))
       .finally(() => { if (active) setHistoryLoading(false); });
     return () => { active = false; };
-  }, [currentView]);
+  }, [currentView, ownerPaired]);
 
   useEffect(() => {
     if (typeof navigator !== 'undefined') {
@@ -98,6 +100,17 @@ export function ViewModal({
   }, []);
 
   if (currentView === 'home' || currentView === 'devices') return null;
+  if (!ownerPaired && ['history', 'memory', 'projects'].includes(currentView)) {
+    return <div role="dialog" aria-modal="true" aria-label="Owner workspace required" className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4">
+      <section className="max-w-md rounded-xl border border-cyan-400/60 bg-slate-950 p-5 text-white">
+        <h2 className="mb-2 text-lg font-semibold">Owner workspace required</h2>
+        <p className="mb-4 text-sm text-slate-300">Open the one-time owner setup link from your local ADVIS terminal to access history, memory, or projects.</p>
+        <button autoFocus type="button" className="rounded-md border border-cyan-400 px-3 py-2" onClick={() => setView('home')}
+          onKeyDown={event => { if (event.key === 'Escape') setView('home'); }}>Back to console</button>
+      </section>
+    </div>;
+  }
+
 
   const renderContent = () => {
     switch (currentView) {

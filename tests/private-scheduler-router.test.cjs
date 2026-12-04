@@ -8,7 +8,7 @@ const snapshot = { paused: false, jobs: [], quietHours: null };
 const headers = { 'X-ADVIS-Local': 'scheduler-v1' };
 async function serve(scheduler, check) {
   const app = express();
-  app.use('/api/private/scheduler', privateSchedulerRouter(scheduler));
+  app.use('/api/private/scheduler', privateSchedulerRouter(scheduler, () => true));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;

@@ -1,3 +1,4 @@
+import { ownerWorkspaceFetch } from './ownerWorkspace';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ListChecks } from 'lucide-react';
 import { parseLocalTime } from './missionModel';
@@ -12,7 +13,7 @@ const displayDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', ti
 
 async function getSnapshot(path = '', body?: unknown): Promise<Snapshot | null> {
   const headers = { 'X-ADVIS-Local': 'scheduler-v1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) };
-  const result = await fetch(route + path, { headers, cache: 'no-store',
+  const result = await ownerWorkspaceFetch(route + path, { headers, cache: 'no-store',
     ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
   if (result.status === 404 && !path) return null;
   const data = await result.json();
@@ -20,8 +21,8 @@ async function getSnapshot(path = '', body?: unknown): Promise<Snapshot | null> 
   return data;
 }
 
-export function SchedulerInbox({ open }: { open: boolean }) {
-  const local = window.location.hostname === '127.0.0.1' && window.location.protocol === 'http:';
+export function SchedulerInbox({ open, ownerPaired }: { open: boolean; ownerPaired: boolean }) {
+  const local = ownerPaired && window.location.hostname === '127.0.0.1' && window.location.protocol === 'http:';
   const [snapshot, setSnapshot] = useState<Snapshot | null | undefined>();
   const [busy, setBusy] = useState(false);
   const mutation = useRef(false);
@@ -97,7 +98,7 @@ export function SchedulerInbox({ open }: { open: boolean }) {
       <ListChecks size={17} aria-hidden="true" className="text-cyan-300" /> Scheduled Inbox
     </h3>
     {!local || snapshot === null ? <p className="text-sm text-slate-300">
-      Available only in a local installation started with <code>npm run start:private</code> at <code>127.0.0.1</code>. Existing browser reminders stay separate.
+      Owner pairing is required. Start the local installation with <code>npm run start:private</code> at <code>127.0.0.1</code>. Existing browser reminders stay separate.
     </p> : snapshot === undefined && !error && !refreshFailed ? <p role="status" className="text-sm text-slate-300">Checking the local worker…</p> : null}
     {refreshFailed && <p role="status" className="mb-2 text-sm text-amber-200">Could not refresh the private inbox. Showing the last available state.</p>}
     {error && <p role="alert" className="mb-2 break-words text-sm text-amber-200">{error}</p>}
