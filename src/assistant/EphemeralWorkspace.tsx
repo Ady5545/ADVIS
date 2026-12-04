@@ -1,4 +1,5 @@
 import { useEffect, useId, useReducer, useRef } from 'react';
+import { useConsoleAccessibility } from './consoleAccessibility';
 import { createEphemeralSession, MAX_NOTE_LENGTH, MAX_NOTES, reduceEphemeralSession, type SessionNotice } from './ephemeralWorkspaceModel';
 
 type WorkspaceMode = 'private' | 'guest';
@@ -19,6 +20,7 @@ export function EphemeralWorkspace({ mode }: { mode: WorkspaceMode }) {
 }
 
 function TemporaryScratchpad({ mode }: { mode: WorkspaceMode }) {
+  const { reducedMotion } = useConsoleAccessibility();
   const [session, dispatch] = useReducer(reduceEphemeralSession, undefined, createEphemeralSession);
   const draft = useRef<HTMLTextAreaElement>(null);
   const id = useId();
@@ -36,7 +38,7 @@ function TemporaryScratchpad({ mode }: { mode: WorkspaceMode }) {
     };
   }, []);
 
-  return <main aria-labelledby={id + '-title'} className="advis-scratchpad h-dvh overflow-y-auto px-4 py-8 sm:px-8 sm:py-12">
+  return <main data-advis-reduced={reducedMotion} aria-labelledby={id + '-title'} className="advis-scratchpad h-dvh overflow-y-auto px-4 py-8 sm:px-8 sm:py-12">
     <div className="mx-auto grid max-w-2xl gap-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">ADVIS · Temporary tools</p>
@@ -52,7 +54,7 @@ function TemporaryScratchpad({ mode }: { mode: WorkspaceMode }) {
           {' '}This page has no assistant replies, voice, or device tools. It doesn’t save or send your text.
         </p>
       </header>
-      <section aria-labelledby={id + '-scratchpad'} className="advis-sheet min-w-0 p-4 sm:p-6">
+      <section aria-labelledby={id + '-scratchpad'} className="advis-sheet advis-ephemeral-sheet min-w-0 p-4 sm:p-6">
         <h2 id={id + '-scratchpad'} className="text-xl font-semibold">Scratchpad</h2>
         <form className="mt-4 grid gap-2" noValidate onSubmit={event => {
           event.preventDefault();
@@ -81,7 +83,7 @@ function TemporaryScratchpad({ mode }: { mode: WorkspaceMode }) {
         <h3 className="mt-4 text-sm font-semibold">Notes in this session ({session.notes.length}/{MAX_NOTES})</h3>
         {session.notes.length === 0 ? <p className="mt-2 text-sm text-slate-300">No notes yet.</p> :
           <ul className="mt-2 grid gap-2" aria-label="Scratch notes">
-            {session.notes.map((note, index) => <li key={note.id} className="min-w-0 rounded-lg bg-slate-950 p-3">
+            {session.notes.map((note, index) => <li key={note.id} className="advis-ephemeral-note min-w-0 rounded-lg bg-slate-950 p-3">
               <p className="whitespace-pre-wrap break-words text-sm">{note.text}</p>
               <button className={control + ' mt-2 border-slate-600 text-slate-200 hover:bg-slate-800'}
                 type="button" aria-label={'Remove note ' + (index + 1)} onClick={() => {

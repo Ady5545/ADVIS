@@ -54,9 +54,9 @@ export const EngineeringHUD: React.FC<EngineeringHUDProps> = ({
   );
 
   return (
-    <div className="absolute inset-0 z-50 pointer-events-none flex flex-col justify-between p-4 md:p-6 font-mono text-cyan-400 select-none bg-cyan-950/10 backdrop-blur-[2px]">
+    <div className="advis-engineering-deck absolute inset-0 z-50 pointer-events-none flex flex-col justify-between p-4 md:p-6 font-mono text-cyan-400 select-none bg-cyan-950/10 backdrop-blur-[2px]">
       {/* Top Bar */}
-      <div className="flex items-center justify-between pointer-events-auto bg-slate-950/90 border border-cyan-500/40 px-6 py-3 rounded-xl shadow-[0_0_30px_rgba(6,182,212,0.2)] z-30">
+      <div className="advis-deck-fragment advis-engineering-header flex items-center justify-between pointer-events-auto bg-slate-950/90 border border-cyan-500/40 px-6 py-3 rounded-xl shadow-[0_0_30px_rgba(6,182,212,0.2)] z-30">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 bg-cyan-500/20 px-3 py-1 rounded border border-cyan-500/50">
             <Cpu className="w-4 h-4 text-cyan-300 animate-pulse" />
@@ -105,7 +105,7 @@ export const EngineeringHUD: React.FC<EngineeringHUDProps> = ({
       <div className="flex-1 relative flex justify-between items-start pointer-events-none my-4 overflow-hidden">
         {/* Left-Side: Engineering Project Explorer */}
         {showExplorer && (
-          <div className="absolute left-4 top-0 bottom-0 w-80 pointer-events-none flex flex-col z-40">
+          <div className="advis-deck-fragment advis-engineering-explorer absolute left-4 top-0 bottom-0 w-80 pointer-events-none flex flex-col z-40">
             <div className="bg-slate-950/90 border border-cyan-500/40 rounded-xl backdrop-blur-xl p-4 text-cyan-300 font-mono shadow-[0_0_30px_rgba(6,182,212,0.15)] flex flex-col gap-3 h-full pointer-events-auto overflow-hidden">
               <div className="flex items-center justify-between border-b border-cyan-500/30 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -168,7 +168,7 @@ export const EngineeringHUD: React.FC<EngineeringHUDProps> = ({
 
         {/* Right-Side: Engineering Inspector */}
         {showInspector && (
-          <div className="absolute right-4 top-0 bottom-0 w-full max-w-xl pointer-events-none flex flex-col items-end z-40 overflow-y-auto pr-1">
+          <div className="advis-deck-fragment advis-engineering-inspector absolute right-4 top-0 bottom-0 w-full max-w-xl pointer-events-none flex flex-col items-end z-40 overflow-y-auto pr-1">
             <EngineeringInspector 
               activeObject={activeObject} 
               selectedComponentId={selectedComponentId}

@@ -5,6 +5,7 @@ import {
   MAX_MEMORY_SUBJECT, MAX_MEMORY_WORDING, MAX_PROJECT_LENGTH, projectLabel, readProjectMemory,
   saveMemory, WORKSPACE_MEMORY_KEY, type MemoryDraft, type MemoryKind, type WorkspaceMemoryEntry,
 } from './workspaceMemoryModel';
+import { lookupProjectMemory, MAX_MEMORY_LOOKUP_QUERY } from './projectMemoryLookup';
 
 const control = 'min-h-10 rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-2 text-sm text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50';
 const input = 'min-h-10 w-full min-w-0 rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
@@ -25,18 +26,23 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
   const confirmDelete = useRef<HTMLButtonElement>(null);
   const [projectDraft, setProjectDraft] = useState('');
   const [project, setProject] = useState('');
+  const currentProject = useRef('');
   const [rows, setRows] = useState<WorkspaceMemoryEntry[]>([]);
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState<MemoryDraft>(blank);
   const [editing, setEditing] = useState<WorkspaceMemoryEntry>();
   const [confirm, setConfirm] = useState<WorkspaceMemoryEntry>();
   const [selected, setSelected] = useState<string[]>([]);
+  const [lookupDraft, setLookupDraft] = useState('');
+  const [lookup, setLookup] = useState<{ project: string; query: string } | null>(null);
+  const [lookupError, setLookupError] = useState('');
+  const [today, setToday] = useState(() => localMemoryDate(new Date()));
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
 
   useEffect(() => {
     if (!project) return;
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== WORKSPACE_MEMORY_KEY && event.key !== null) return;
+      if (currentProject.current !== project || (event.key !== WORKSPACE_MEMORY_KEY && event.key !== null)) return;
       try {
         setRows(readProjectMemory(window.localStorage, project));
         setReady(true);
@@ -44,6 +50,7 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
         setSelected([]);
       } catch (error) {
         setRows([]);
+        setLookup(null);
         setReady(false);
         setSelected([]);
         setFeedback({ message: messageFor(error, readFailure), error: true });
@@ -52,6 +59,27 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, [project]);
+
+  useEffect(() => {
+    if (!lookup) return;
+    let timer: number;
+    const refreshDate = () => {
+      window.clearTimeout(timer);
+      const now = new Date();
+      setToday(localMemoryDate(now));
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      timer = window.setTimeout(refreshDate, Math.max(1, midnight.getTime() - now.getTime()));
+    };
+    refreshDate();
+    window.addEventListener('focus', refreshDate);
+    document.addEventListener('visibilitychange', refreshDate);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', refreshDate);
+      document.removeEventListener('visibilitychange', refreshDate);
+    };
+  }, [lookup]);
 
   useEffect(() => { if (confirm) confirmDelete.current?.focus(); }, [confirm]);
 
@@ -70,9 +98,13 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
 
   function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setLookup(null);
+    setLookupDraft('');
+    setLookupError('');
     try {
       const label = projectLabel(projectDraft);
       const saved = readProjectMemory(window.localStorage, label);
+      currentProject.current = label;
       setProject(label);
       setProjectDraft(label);
       setRows(saved);
@@ -86,6 +118,28 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
       setFeedback(wording ? { message: 'Review the wording, add a subject and save when ready.' } : null);
     } catch (error) {
       setFeedback({ message: messageFor(error, readFailure), error: true });
+    }
+  }
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = lookupDraft.trim();
+    if (!ready || !query || query.length > MAX_MEMORY_LOOKUP_QUERY || currentProject.current !== project) return;
+    try {
+      const saved = readProjectMemory(window.localStorage, project);
+      if (selected.length) {
+        const prior = new Map(rows.filter(row => row.project === project).map(row => [row.id, JSON.stringify(row)]));
+        // Refreshing should not retain a preview selection whose underlying wording changed.
+        const unchanged = new Set(saved.filter(row => JSON.stringify(row) === prior.get(row.id)).map(row => row.id));
+        setSelected(ids => ids.filter(id => unchanged.has(id)));
+      }
+      setRows(saved);
+      setToday(localMemoryDate(new Date()));
+      setLookup({ project, query });
+      setLookupError('');
+    } catch {
+      setLookup(null);
+      setLookupError('Could not read the current project memories. No results are shown.');
     }
   }
 
@@ -144,9 +198,13 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
     }
   }
 
+  const scopedRows = rows.filter(row => row.project === project);
   const view = project && ready
-    ? inspectProjectMemory(rows, project, selected, localMemoryDate(new Date()))
+    ? inspectProjectMemory(scopedRows, project, selected, localMemoryDate(new Date()))
     : { expired: [], conflicts: [], entries: [] };
+  const lookupResults = ready && lookup?.project === project && currentProject.current === project
+    ? lookupProjectMemory(scopedRows, project, lookup.query, today)
+    : null;
   const expiredIds = new Set(view.expired.map(row => row.id));
   const conflictIds = new Set(view.conflicts.flat().map(row => row.id));
 
@@ -170,6 +228,39 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
           <Download size={15} aria-hidden="true" /> Export project memory
         </button>
       </div>
+      <section aria-labelledby={base + '-lookup'} className="min-w-0 rounded-lg border border-cyan-500/25 p-3">
+        <h4 id={base + '-lookup'} className="text-sm font-semibold text-cyan-100">Find in this project</h4>
+        <p id={base + '-lookup-help'} className="mb-2 mt-1 text-xs text-slate-300">
+          Searches the subject, current wording and source label. Expired and conflicting entries are excluded. Your search is not saved or sent.
+        </p>
+        <form className="grid gap-2" onSubmit={search}>
+          <label className="text-sm" htmlFor={base + '-lookup-query'}>Project memory search</label>
+          <input className={input} id={base + '-lookup-query'} type="search" value={lookupDraft}
+            autoComplete="off" maxLength={MAX_MEMORY_LOOKUP_QUERY} aria-describedby={base + '-lookup-help'}
+            onChange={event => { setLookupDraft(event.target.value); setLookup(null); setLookupError(''); }} />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className={control} disabled={!lookupDraft.trim()}>Search project memory</button>
+            {(lookupDraft || lookupResults || lookupError) && <button type="button" className={control}
+              onClick={() => { setLookupDraft(''); setLookup(null); setLookupError(''); }}>Clear search</button>}
+          </div>
+        </form>
+        {lookupError && <p role="alert" className="mt-2 text-sm text-amber-200">{lookupError}</p>}
+        {lookupResults && <>
+          <p role="status" className="mt-2 text-sm text-slate-300">{lookupResults.total === 0
+            ? 'No matching active memories in this project.'
+            : `Showing ${lookupResults.matches.length} of ${lookupResults.total} ${lookupResults.total === 1 ? 'matching memory' : 'matching memories'}.`}</p>
+          {lookupResults.matches.length > 0 && <ul aria-label="Project memory search results" className="mt-2 grid gap-2">
+            {lookupResults.matches.map(result => <li key={result.id} className="min-w-0 border-t border-slate-700 pt-2">
+              <p className="break-words text-sm font-semibold text-slate-100">{result.subject}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-100">{result.wording}</p>
+              <p className="mt-1 break-words text-xs text-slate-300">Source label (self-reported): {result.sourceLabel || 'None provided'}
+                <span> · Saved <time dateTime={new Date(result.createdAt).toISOString()}>{formatDate.format(result.createdAt)}</time></span>
+                {result.updatedAt !== result.createdAt && <span> · Updated <time dateTime={new Date(result.updatedAt).toISOString()}>{formatDate.format(result.updatedAt)}</time></span>}
+              </p>
+            </li>)}
+          </ul>}
+        </>}
+      </section>
       <form className="grid gap-2" onSubmit={save}>
         <label className="text-sm" htmlFor={base + '-kind'}>Memory kind</label>
         <select id={base + '-kind'} className={input} value={draft.kind}
@@ -199,9 +290,9 @@ export function WorkspaceMemory({ recallDraft }: { recallDraft?: { wording: stri
       {view.conflicts.length > 0 && <p role="status" className="text-sm text-amber-200">
         {view.conflicts.length === 1 ? 'One memory conflict' : view.conflicts.length + ' memory conflicts'}. Compare the marked candidates and edit or remove them before adding that subject to the preview.
       </p>}
-      {rows.length === 0 && <p className="text-sm text-slate-300">No memories in this project.</p>}
-      {rows.length > 0 && <ul aria-label="Saved project memories" className="grid gap-3">
-        {rows.map(entry => <li key={entry.id} className="min-w-0 border-t border-slate-700 pt-3">
+      {scopedRows.length === 0 && <p className="text-sm text-slate-300">No memories in this project.</p>}
+      {scopedRows.length > 0 && <ul aria-label="Saved project memories" className="grid gap-3">
+        {scopedRows.map(entry => <li key={entry.id} className="min-w-0 border-t border-slate-700 pt-3">
           <h5 className="break-words text-sm font-semibold">{entry.subject} · {entry.kind === 'fact' ? 'Fact' : 'Preference'}</h5>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm">{entry.wording}</p>
           <p className="mt-1 break-words text-xs text-slate-300">Source label (self-reported): {entry.sourceLabel || 'None provided'}

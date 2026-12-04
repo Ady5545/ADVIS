@@ -1,0 +1,129 @@
+/* Shared response and spatial continuity across the existing ADVIS web surfaces. */
+@layer components {
+  :where(.advis-shell, .advis-scratchpad) {
+    --deck-press: 110ms;
+    --deck-reveal: 170ms;
+    --deck-ease: cubic-bezier(.23, 1, .32, 1);
+  }
+  :where(.advis-shell, .advis-scratchpad) :is(button, a[href], summary, [role="button"]):focus-visible {
+    outline: 2px solid var(--advis-accent, #8ddcff);
+    outline-offset: 2px;
+  }
+  /* Visible, instant acknowledgement also remains available in Quiet and Reduced Motion. */
+  :where(.advis-shell, .advis-scratchpad) :is(button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]):active {
+    outline: 1px solid var(--advis-accent, #8ddcff);
+    outline-offset: -2px;
+  }
+  .advis-scratchpad .advis-ephemeral-note { border: 1px solid var(--advis-rule); }
+  .advis-scratchpad .advis-ephemeral-sheet {
+    border-top: 2px solid var(--advis-accent);
+    background: linear-gradient(155deg, var(--advis-panel), var(--advis-ground) 76%);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :where(.advis-shell, .advis-scratchpad)[data-advis-reduced="false"]
+      :is(.advis-nav-item, .advis-flight-missions button, .advis-command-actions button, summary, button):not(:disabled, [aria-disabled="true"]) {
+      transition: scale var(--deck-press) var(--deck-ease), background-color var(--deck-press) ease-out, border-color var(--deck-press) ease-out;
+    }
+    :where(.advis-shell, .advis-scratchpad)[data-advis-reduced="false"]
+      :is(button, summary, [role="button"]):not(:disabled, [aria-disabled="true"]):active {
+      scale: .975;
+    }
+    .advis-scratchpad[data-advis-reduced="false"] :is(.advis-ephemeral-sheet, .advis-ephemeral-note) {
+      animation: advis-fragment-arrive var(--deck-reveal) var(--deck-ease) both;
+    }
+  }
+}
+@keyframes advis-fragment-arrive {
+  from { opacity: .74; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@layer components {
+  .advis-lesson-deck {
+    --lesson-gutter: clamp(10px, 2vw, 27px);
+  }
+  .advis-lesson-header, .advis-lesson-rail, .advis-lesson-readout {
+    pointer-events: auto;
+    color: var(--advis-ink, #eff6ff);
+    background: color-mix(in srgb, var(--advis-panel, #0b1724) 94%, transparent);
+    border: 1px solid var(--advis-rule, #2e5168);
+    border-radius: 12px;
+  }
+  .advis-lesson-header {
+    position: absolute;
+    top: max(var(--lesson-gutter), env(safe-area-inset-top));
+    left: var(--lesson-gutter);
+    right: var(--lesson-gutter);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 10px 6px 15px;
+  }
+  .advis-lesson-header > svg { color: var(--advis-accent, #8ddcff); }
+  .advis-lesson-side {
+    position: absolute;
+    top: 102px;
+    max-width: min(320px, 27vw);
+  }
+  .advis-lesson-left { left: var(--lesson-gutter); }
+  .advis-lesson-right { right: var(--lesson-gutter); }
+  .advis-lesson-readout { padding: 10px; max-height: 58dvh; overflow: auto; }
+  .advis-lesson-disclosure { margin-top: 6px; }
+  .advis-lesson-disclosure > summary { min-height: 40px; cursor: pointer; padding: 9px 4px; color: var(--advis-accent, #8ddcff); }
+  .advis-lesson-ticks { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .advis-lesson-ticks > span { width: 14px; height: 4px; background: var(--advis-rule, #2e5168); border-radius: 2px; }
+  .advis-lesson-ticks > span[data-active="true"] { background: var(--advis-accent, #8ddcff); }
+  .advis-lesson-rail {
+    position: absolute;
+    bottom: max(var(--lesson-gutter), env(safe-area-inset-bottom));
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px;
+  }
+  .advis-lesson-button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 42px;
+    min-height: 42px;
+    border-radius: 7px;
+    padding: 5px 9px;
+    border: 1px solid var(--advis-rule, #2e5168);
+    color: var(--advis-ink, #eff6ff);
+    font-size: .82rem;
+  }
+  .advis-lesson-button:disabled { opacity: .45; }
+  .advis-lesson-primary { background: var(--advis-signal, #143749); }
+  .advis-engineering-deck .advis-engineering-header { border-color: var(--advis-rule); background: var(--advis-panel); }
+  @media (max-width: 760px) {
+    .advis-lesson-side { top: auto; bottom: 71px; width: min(45%, 260px); max-width: none; }
+    .advis-lesson-readout { max-height: 42dvh; }
+    .advis-lesson-disclosure > summary { font-size: .77rem; }
+    .advis-engineering-deck .advis-engineering-header { padding: 8px; flex-wrap: wrap; gap: 7px; }
+    .advis-engineering-deck .advis-engineering-inspector { right: 0; }
+    .advis-engineering-deck .advis-engineering-explorer { left: 0; width: min(100%, 320px); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .advis-shell[data-advis-reduced="false"] .advis-deck-fragment {
+      animation: advis-fragment-arrive var(--deck-reveal) var(--deck-ease) both;
+    }
+  }
+}
+
+@layer components {
+  .advis-sensitive-confirm {
+    max-height: 88dvh;
+    overflow: auto;
+    border: 1px solid var(--advis-rule, #2e5168);
+    background: var(--advis-panel, #0b1724);
+  }
+  .advis-sensitive-confirm::backdrop { background: #020713c9; }
+}

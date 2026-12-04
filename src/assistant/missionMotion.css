@@ -1,0 +1,133 @@
+/* Sheet positioning is owned by the app's motion layer. These signals are local to content. */
+.advis-mission-nav,
+.advis-mission-deck {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px clamp(12px, 2vw, 24px);
+}
+
+.advis-mission-nav {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--advis-rule, #2a4349);
+}
+
+.advis-mission-nav-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 7px 10px;
+  border: 1px solid var(--advis-rule, #2a4349);
+  border-radius: 8px;
+  background: var(--advis-ground, #080f12);
+  color: var(--advis-ink, #edf6f4);
+  text-align: start;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.advis-mission-nav-item strong { display: block; overflow-wrap: anywhere; font-size: .9rem; }
+.advis-mission-nav-item small { color: var(--advis-muted, #afc3c4); font-size: .72rem; }
+.advis-mission-nav-item svg { color: var(--advis-accent, #b4f0ef); }
+
+.advis-mission-nav-item:hover,
+.advis-mission-nav-item[aria-current='location'],
+.advis-palette-result[aria-current='true'],
+.advis-palette-pin[aria-pressed='true'] {
+  border-color: var(--advis-accent, #b4f0ef);
+  background: var(--advis-signal, #204247);
+}
+
+.advis-mission-nav-item:focus-visible,
+.advis-mission-section:focus-visible {
+  outline: 2px solid var(--advis-accent, #b4f0ef);
+  outline-offset: 2px;
+}
+
+.advis-mission-deck { gap: clamp(14px, 2vw, 22px); }
+
+.advis-mission-section {
+  min-width: 0;
+  border: 1px solid var(--advis-rule, #2a4349);
+  border-radius: 12px;
+  background: var(--advis-ground, #080f12);
+  overflow-wrap: anywhere;
+  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+}
+
+.advis-mission-section[data-advis-section-current='true'] {
+  border-color: color-mix(in srgb, var(--advis-accent, #b4f0ef) 58%, var(--advis-rule, #2a4349));
+}
+
+.advis-mission-section-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px 14px 10px;
+}
+
+.advis-mission-section-header svg { margin-top: 2px; flex: none; color: var(--advis-accent, #b4f0ef); }
+.advis-mission-section-header h3 { color: var(--advis-ink, #edf6f4); font-weight: 680; }
+.advis-mission-section-header p { margin-top: 2px; color: var(--advis-muted, #afc3c4); font-size: .8rem; }
+
+.advis-mission-tools {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  padding: 0 10px 10px;
+}
+
+.advis-mission-tools > * { min-width: 0; }
+.advis-mission-tools > div > section { min-width: 0; }
+
+.advis-mission-tools [id^='mission-jump-']:focus-visible {
+  outline: 2px solid var(--advis-accent, #b4f0ef);
+  outline-offset: 2px;
+}
+
+.advis-palette-results {
+  max-height: min(52dvh, 22rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--advis-rule, #2a4349) transparent;
+  padding: 3px;
+  margin-inline: -3px;
+}
+.advis-palette-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--advis-muted, #afc3c4); }
+.advis-palette-keys kbd { min-width: 1.35rem; padding-inline: 3px; border: 1px solid var(--advis-rule, #2a4349); border-radius: 4px; text-align: center; }
+.advis-palette-result, .advis-palette-pin { transition: border-color 100ms ease-out, background-color 100ms ease-out; }
+.advis-palette-direction { opacity: .5; transition: opacity 100ms ease-out; }
+.advis-palette-result:is([aria-current='true'], :hover) .advis-palette-direction { opacity: 1; }
+
+.advis-mission-reveal,
+.advis-mission-disclosure[open] > :not(summary) {
+  animation: advis-mission-disclose 155ms ease-out both;
+}
+
+@keyframes advis-mission-disclose {
+  from { opacity: .72; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 680px) {
+  .advis-mission-tools { grid-template-columns: minmax(0, 1fr); }
+  .advis-mission-nav { gap: 6px; }
+  .advis-mission-nav-item { grid-template-columns: auto minmax(0, 1fr); gap: 5px; padding-inline: 6px; }
+  .advis-mission-nav-item small, .advis-mission-nav-arrow { display: none; }
+  .advis-mission-nav-item strong { font-size: .8rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-advis-motion-panel='mission'], [data-advis-motion-panel='palette']) :is(
+    .advis-mission-nav-item, .advis-mission-section, .advis-palette-result, .advis-palette-pin, .advis-palette-direction,
+    .advis-mission-reveal, .advis-mission-disclosure[open] > :not(summary)
+  ) { animation: none; transition: none; }
+}
+
+:is([data-advis-quiet='true'], [data-advis-reduced='true']) :is(
+  .advis-mission-nav-item, .advis-mission-section, .advis-palette-result, .advis-palette-pin, .advis-palette-direction,
+  .advis-mission-reveal, .advis-mission-disclosure[open] > :not(summary)
+) { animation: none; transition: none; }

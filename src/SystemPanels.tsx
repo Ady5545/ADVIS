@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { WeatherWidget } from './WeatherWidget';
+import { useLocalWeather, WeatherExpansion } from './assistant/WeatherExpansion';
 import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 function Panel({ title, children }: { title: string, children: React.ReactNode }) {
@@ -23,8 +23,9 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
   const [browserInfo, setBrowserInfo] = useState('');
   const [micStatus, setMicStatus] = useState<'INACTIVE' | 'ALLOWED' | 'DENIED'>('INACTIVE');
   const [isCharging, setIsCharging] = useState(false);
-  const [coords, setCoords] = useState<{lat: number, lng: number} | null>(null);
-  const [temp, setTemp] = useState<number | null>(null);
+  const weather = useLocalWeather();
+  const coords = weather.location;
+  const temp = weather.snapshot?.current?.temperature;
 
   useEffect(() => {
     // Get browser info
@@ -87,25 +88,6 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
       });
     }
 
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords;
-          setCoords({ lat: latitude, lng: longitude });
-          try {
-            const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`);
-            const data = await res.json();
-            if (data.current_weather) {
-              setTemp(data.current_weather.temperature);
-            }
-          } catch (err) {
-            console.warn("fetch warn:", (err as Error).message);
-          }
-        },
-        (err) => console.warn("geo warn:", err.message)
-      );
-    }
-
     return () => clearInterval(timer);
   }, []);
 
@@ -143,7 +125,7 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
         </Panel>
 
         <Panel title="Local weather">
-          <WeatherWidget />
+          <WeatherExpansion />
         </Panel>
       </div>
     );
@@ -181,13 +163,13 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
           <div className="flex items-center justify-between text-[10px] font-mono tracking-wider">
             <span className="text-cyan-500/80">COORDINATES</span>
             <span className="text-cyan-200">
-              {coords ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : 'LOCATING...'}
+              {coords ? `${coords.lat.toFixed(2)}, ${coords.lng.toFixed(2)}` : 'NOT SHARED'}
             </span>
           </div>
           <div className="flex items-center justify-between text-[10px] font-mono tracking-wider">
             <span className="text-cyan-500/80">LOCAL TEMP</span>
             <span className="text-cyan-200">
-              {temp !== null ? `${Math.round(temp)}°C` : 'SENSING...'}
+              {temp !== undefined ? `${Math.round(temp)}°C` : 'NOT LOADED'}
             </span>
           </div>
         </div>

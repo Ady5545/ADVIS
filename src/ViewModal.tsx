@@ -1,418 +1,317 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Activity, ArrowUpRight, BrainCircuit, ChevronDown, FolderOpen, History, Settings2, X } from 'lucide-react';
+import type { ChatMessage } from './App';
+import type { ProjectContext } from './MemoryTypes';
+import { coreStatusText, type CoreStatus } from './useCoreStatus';
 import { ownerWorkspaceFetch } from './assistant/ownerWorkspace';
-import React, { useState, useEffect } from 'react';
-import { X, BrainCircuit, History, FolderOpen, MonitorSmartphone, Settings2, Activity } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChatMessage } from './App';
+import { handleWorkspaceSheetKey, useWorkspaceSheetFocus } from './assistant/useWorkspaceSheetFocus';
+import './assistant/workspaceSurfaceMotion.css';
 
-export function ViewModal({ 
-  currentView, ownerPaired,
-  setView, 
-  messages, 
-  onOpenConversation,
-  onNewConversation,
-  hologramIntensity = 1, 
-  setHologramIntensity, 
-  soundEnabled = true, 
-  setSoundEnabled, 
-  themeColor, 
-  setThemeColor, 
-  speechRate = 1.05, 
-  setSpeechRate,
-  strictSecurity = false,
-  setStrictSecurity,
-  triggerBarnDoor,
-  triggerCleanSlate,
-  cvEnabled,
-  setCvEnabled
-}: { 
-  ownerPaired: boolean,
-  currentView: string, 
-  setView: (id: string) => void, 
-  messages: ChatMessage[], 
-  onOpenConversation?: (id: string) => void,
-  onNewConversation?: () => void,
-  hologramIntensity?: number, 
-  setHologramIntensity?: (val: number) => void, 
-  soundEnabled?: boolean, 
-  setSoundEnabled?: (val: boolean) => void, 
-  themeColor?: string, 
-  setThemeColor?: (val: string) => void, 
-  speechRate?: number, 
-  setSpeechRate?: (val: number) => void,
-  strictSecurity?: boolean,
-  setStrictSecurity?: (val: boolean) => void,
-  triggerBarnDoor?: () => void,
-  triggerCleanSlate?: () => void,
-  cvEnabled?: boolean,
-  setCvEnabled?: (val: boolean) => void
-}) {
-  const [deviceMemory, setDeviceMemory] = useState<number | string>('UNKNOWN');
-  const [cores, setCores] = useState<number | string>('UNKNOWN');
-  const [userAgent, setUserAgent] = useState('');
-  const [onLine, setOnLine] = useState(true);
-  const [perfTime, setPerfTime] = useState(0);
-  const [latency, setLatency] = useState<number | string>('...');
-  const [batteryLevel, setBatteryLevel] = useState<string>('AC POWER');
-  const [conversations, setConversations] = useState<Array<{ id: string; title: string; updatedAt: number; messageCount: number }>>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
+type HistoryItem = { id: string; title: string; updatedAt: number; messageCount: number };
+type WorkspaceView = 'memory' | 'history' | 'projects' | 'status' | 'settings';
+const viewInfo = {
+  memory: { title: 'Memory core', icon: BrainCircuit, detail: 'Context in this conversation and your saved workspace knowledge.' },
+  history: { title: 'History', icon: History, detail: 'Choose a saved conversation to reopen it.' },
+  projects: { title: 'Projects', icon: FolderOpen, detail: 'Browse project context saved to this owner workspace.' },
+  status: { title: 'System status', icon: Activity, detail: 'Signals available to this browser. Not a full system diagnostic.' },
+  settings: { title: 'Settings', icon: Settings2, detail: 'Fine-tune projection, voice, and security controls.' },
+} satisfies Record<WorkspaceView, { title: string; icon: typeof X; detail: string }>;
 
+type ViewProps = {
+  ownerPaired: boolean;
+  currentView: string;
+  setView: (id: string) => void;
+  messages: ChatMessage[];
+  onOpenConversation?: (id: string) => void;
+  onNewConversation?: () => void;
+  onOpenWorkspaceMemory?: () => void;
+  coreStatus?: CoreStatus;
+  hologramIntensity?: number;
+  setHologramIntensity?: (val: number) => void;
+  soundEnabled?: boolean;
+  setSoundEnabled?: (val: boolean) => void;
+  themeColor?: string;
+  setThemeColor?: (val: string) => void;
+  speechRate?: number;
+  setSpeechRate?: (val: number) => void;
+  strictSecurity?: boolean;
+  setStrictSecurity?: (val: boolean) => void;
+  triggerBarnDoor?: () => void;
+  triggerCleanSlate?: () => void;
+  cvEnabled?: boolean;
+  setCvEnabled?: (val: boolean) => void;
+};
+
+function displayDate(time: number) {
+  const date = new Date(time);
+  return Number.isFinite(date.valueOf()) && time > 0 ? date.toLocaleString() : 'Date unavailable';
+}
+
+function objectRow(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function isHistoryItem(value: unknown): value is HistoryItem {
+  return objectRow(value) && typeof value.id === 'string' && typeof value.title === 'string'
+    && typeof value.updatedAt === 'number' && typeof value.messageCount === 'number';
+}
+function isProject(value: unknown): value is ProjectContext {
+  return objectRow(value) && typeof value.id === 'string' && typeof value.name === 'string'
+    && typeof value.description === 'string' && typeof value.status === 'string'
+    && typeof value.updatedAt === 'number' && Array.isArray(value.tags) && value.tags.every(tag => typeof tag === 'string');
+}
+function useOwnerIndex<T>(url: string, valid: (item: unknown) => item is T) {
+  const [result, setResult] = useState<{ state: 'loading' | 'ready' | 'error'; items: T[] }>({ state: 'loading', items: [] });
   useEffect(() => {
-    if (currentView !== 'history' || !ownerPaired) return;
-    let active = true;
-    setHistoryLoading(true);
-    ownerWorkspaceFetch('/api/history?mode=list')
-      .then(response => {
-        if (!response.ok) throw new Error('History index unavailable');
-        return response.json();
-      })
-      .then(data => { if (active) setConversations(Array.isArray(data) ? data : []); })
-      .catch(error => console.warn('History index could not be loaded:', error))
-      .finally(() => { if (active) setHistoryLoading(false); });
-    return () => { active = false; };
-  }, [currentView, ownerPaired]);
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const response = await ownerWorkspaceFetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error('Index unavailable');
+        const items: unknown = await response.json();
+        if (!Array.isArray(items)) throw new Error('Unexpected index format');
+        if (!controller.signal.aborted) setResult({ state: 'ready', items: items.filter(valid) });
+      } catch {
+        if (!controller.signal.aborted) setResult({ state: 'error', items: [] });
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [url, valid]);
+  return result;
+}
 
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="advis-workspace-empty">{children}</div>;
+}
+
+function HistorySurface({ onOpen, onNew }: { onOpen?: (id: string) => void; onNew?: () => void }) {
+  const { state, items } = useOwnerIndex('/api/history?mode=list', isHistoryItem);
+  return <div className="advis-workspace-stack">
+    <div className="advis-workspace-toolbar">
+      <h3>Conversation archive</h3>
+      {onNew && <button type="button" className="advis-workspace-button" onClick={onNew}>New chat</button>}
+    </div>
+    {state === 'loading' ? <p role="status">Loading saved conversations…</p> :
+      state === 'error' ? <Empty>Could not load saved conversations. Close this tab and try again.</Empty> :
+      !items.length ? <Empty>No saved conversations yet.</Empty> :
+      <ul className="advis-workspace-list" aria-label="Saved conversations">
+        {items.map(item => <li key={item.id}>
+          <button type="button" className="advis-workspace-row" disabled={!onOpen} onClick={() => onOpen?.(item.id)}>
+            <span><strong>{item.title}</strong><small>{displayDate(item.updatedAt)}</small></span>
+            <span className="advis-workspace-trail">{item.messageCount} messages <ArrowUpRight size={15} aria-hidden="true" /></span>
+          </button>
+        </li>)}
+      </ul>}
+  </div>;
+}
+
+function ProjectSurface() {
+  const { state, items } = useOwnerIndex('/api/projects', isProject);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const prefix = useId();
+  if (state === 'loading') return <p role="status">Loading saved projects…</p>;
+  if (state === 'error') return <Empty>Could not load projects. Close this tab and try again.</Empty>;
+  if (!items.length) return <Empty>No projects are saved in this owner workspace.</Empty>;
+  return <ul className="advis-workspace-list" aria-label="Saved projects">
+    {items.map((item, index) => {
+      const open = expanded === item.id;
+      const detail = prefix + '-' + index;
+      return <li key={item.id} className="advis-workspace-expandable" data-expanded={open}>
+        <button type="button" className="advis-workspace-row" aria-expanded={open} aria-controls={detail}
+          onClick={() => setExpanded(current => current === item.id ? null : item.id)}>
+          <span><strong>{item.name}</strong><small>{displayDate(item.updatedAt)}</small></span>
+          <span className="advis-workspace-trail">{item.status?.toLowerCase() || 'Status unavailable'} <ChevronDown size={16} aria-hidden="true" /></span>
+        </button>
+        <div id={detail} className="advis-workspace-disclosure" inert={!open} aria-hidden={!open}>
+          <div><div className="advis-workspace-detail">
+            <p>{item.description || 'No description was saved.'}</p>
+            {!!item.tags?.length && <ul className="advis-workspace-tags" aria-label="Tags">{item.tags.map((tag, i) => <li key={i}>{tag}</li>)}</ul>}
+          </div></div>
+        </div>
+      </li>;
+    })}
+  </ul>;
+}
+
+function MemorySurface({ messages, onOpen }: { messages: ChatMessage[]; onOpen?: () => void }) {
+  return <div className="advis-workspace-stack">
+    {onOpen && <div className="advis-workspace-toolbar">
+      <h3>Saved workspace memory</h3>
+      <button type="button" className="advis-workspace-button" onClick={onOpen}>Open memory editor <ArrowUpRight size={15} aria-hidden="true" /></button>
+    </div>}
+    <section className="advis-workspace-card" aria-labelledby="advis-memory-thread">
+      <h3 id="advis-memory-thread">Recent conversation context</h3>
+      <p className="advis-workspace-note">Preview of this chat only. These turns are not saved memory entries.</p>
+      {messages.length ? <ul className="advis-workspace-list advis-memory-preview">
+        {messages.slice(-5).reverse().map((item, i) => <li key={messages.length - i}>
+          <div><strong>{item.role === 'user' ? 'You' : 'ADVIS'}</strong><small>{displayDate(item.timestamp)}</small></div>
+          <p>{item.content.length > 160 ? item.content.slice(0, 160) + '…' : item.content}</p>
+        </li>)}
+      </ul> : <Empty>No turns in this conversation yet.</Empty>}
+    </section>
+  </div>;
+}
+
+interface BrowserSignals { online: boolean; latency: number | null; cores: number | null; memory: number | null }
+function readBrowserSignals(): BrowserSignals {
+  const browser = navigator as Navigator & { deviceMemory?: number; connection?: EventTarget & { rtt?: number } };
+  const valid = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+  return { online: browser.onLine, latency: valid(browser.connection?.rtt), cores: valid(browser.hardwareConcurrency), memory: valid(browser.deviceMemory) };
+}
+
+function StatusSurface({ model }: { model?: CoreStatus }) {
+  const [signals, setSignals] = useState(readBrowserSignals);
+  const [battery, setBattery] = useState<number | null>(null);
   useEffect(() => {
-    if (typeof navigator !== 'undefined') {
-      setDeviceMemory((navigator as any).deviceMemory || 'UNKNOWN');
-      setCores(navigator.hardwareConcurrency || 'UNKNOWN');
-      setUserAgent(navigator.userAgent);
-      setOnLine(navigator.onLine);
-      
-      const conn = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
-      if (conn) {
-        setLatency(conn.rtt !== undefined ? conn.rtt : '...');
-      }
-
-      if ('getBattery' in navigator) {
-        (navigator as any).getBattery().then((battery: any) => {
-          setBatteryLevel(`${Math.round(battery.level * 100)}%`);
-          battery.addEventListener('levelchange', () => {
-            setBatteryLevel(`${Math.round(battery.level * 100)}%`);
-          });
-        });
-      }
-    }
-    
-    const interval = setInterval(() => {
-      setPerfTime(performance.now());
-    }, 1000);
-    return () => clearInterval(interval);
+    const update = () => setSignals(readBrowserSignals());
+    const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    connection?.addEventListener('change', update);
+    type Battery = EventTarget & { level: number };
+    const browser = navigator as Navigator & { getBattery?: () => Promise<Battery> };
+    let stopped = false;
+    let device: Battery | undefined;
+    const read = () => {
+      const level = device?.level;
+      if (typeof level === 'number' && Number.isFinite(level) && level >= 0 && level <= 1) setBattery(Math.round(level * 100));
+      else setBattery(null);
+    };
+    browser.getBattery?.().then(value => {
+      if (stopped) return;
+      device = value;
+      read();
+      device.addEventListener('levelchange', read);
+    }).catch(() => { /* Unsupported battery telemetry stays unavailable. */ });
+    return () => {
+      stopped = true;
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+      connection?.removeEventListener('change', update);
+      device?.removeEventListener('levelchange', read);
+    };
   }, []);
+  return <dl className="advis-workspace-metrics">
+    <div className="advis-workspace-card"><dt>Browser connection</dt>
+      <dd className="advis-workspace-signal" data-online={signals.online}><i aria-hidden="true" />{signals.online ? 'Online' : 'Offline'}</dd></div>
+    <div className="advis-workspace-card"><dt>Assistant model</dt><dd>{model ? coreStatusText[model] : 'Status unavailable'}</dd></div>
+    <div className="advis-workspace-card"><dt>Estimated connection latency</dt><dd>{signals.latency === null ? 'Unavailable' : signals.latency + ' ms'}</dd></div>
+    <div className="advis-workspace-card"><dt>Battery</dt><dd>{battery === null ? 'Unavailable' : battery + '%'}</dd></div>
+    <div className="advis-workspace-card"><dt>Logical processors</dt><dd>{signals.cores ?? 'Unavailable'}</dd></div>
+    <div className="advis-workspace-card"><dt>Approximate device memory</dt><dd>{signals.memory === null ? 'Unavailable' : signals.memory + ' GB'}</dd></div>
+  </dl>;
+}
 
-  if (currentView === 'home' || currentView === 'devices') return null;
-  if (!ownerPaired && ['history', 'memory', 'projects'].includes(currentView)) {
-    return <div role="dialog" aria-modal="true" aria-label="Owner workspace required" className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4">
-      <section className="advis-sheet w-full max-w-md p-5 text-white">
-        <h2 className="mb-2 text-lg font-semibold">Owner workspace required</h2>
-        <p className="mb-4 text-sm text-slate-300">Open the one-time owner setup link from your local ADVIS terminal to access history, memory, or projects.</p>
-        <button autoFocus type="button" className="rounded-md border border-cyan-400 px-3 py-2" onClick={() => setView('home')}
-          onKeyDown={event => { if (event.key === 'Escape') setView('home'); }}>Back to console</button>
-      </section>
-    </div>;
-  }
+function Setting({ label, detail, children }: { label: string; detail: string; children: (labelId: string, detailId: string) => ReactNode }) {
+  const id = useId();
+  return <div className="advis-workspace-setting">
+    <div><strong id={id + '-label'}>{label}</strong><p id={id + '-detail'}>{detail}</p></div>
+    <div className="advis-workspace-setting-control">{children(id + '-label', id + '-detail')}</div>
+  </div>;
+}
 
+function SettingSwitch({ checked, onChange, labelId, detailId }: {
+  checked: boolean; onChange?: (checked: boolean) => void; labelId: string; detailId: string;
+}) {
+  return <button type="button" role="switch" className="advis-workspace-switch" aria-checked={checked}
+    aria-labelledby={labelId} aria-describedby={detailId} disabled={!onChange}
+    onClick={() => onChange?.(!checked)}><i aria-hidden="true" /></button>;
+}
 
-  const renderContent = () => {
-    switch (currentView) {
-      case 'memory':
-        return (
-          <div className="flex flex-col gap-4">
-            <h3 className="text-cyan-400 font-bold mb-2">MEMORY CORE DIAGNOSTICS</h3>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 hover:scale-[1.02] hover:shadow-[0_0_15px_rgba(0,255,255,0.2)] transition-all">
-                <div className="text-cyan-500/50 text-xs mb-1">ALLOCATED RAM</div>
-                <div className="text-xl text-cyan-300">{deviceMemory} GB / 64 GB</div>
-                <div className="w-full h-1 bg-cyan-950 mt-2 rounded overflow-hidden">
-                  <div className="h-full bg-cyan-500" style={{ width: typeof deviceMemory === 'number' ? `${(deviceMemory / 64) * 100}%` : '50%' }} />
-                </div>
-              </div>
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 hover:scale-[1.02] hover:shadow-[0_0_15px_rgba(0,255,255,0.2)] transition-all">
-                <div className="text-cyan-500/50 text-xs mb-1">LOGICAL CORES</div>
-                <div className="text-xl text-cyan-300">{cores} THREADS</div>
-                <div className="w-full h-1 bg-cyan-950 mt-2 rounded overflow-hidden">
-                  <div className="h-full bg-cyan-500" style={{ width: typeof cores === 'number' ? `${(cores / 32) * 100}%` : '50%' }} />
-                </div>
-              </div>
-            </div>
-            <div className="bg-black/50 p-4 rounded border border-cyan-500/20 mt-4 flex-1">
-              <div className="text-cyan-500/50 text-xs mb-2">RECENT MEMORY ENGRAMS</div>
-              <ul className="space-y-2 text-sm text-cyan-100/80">
-                {messages.slice(-5).reverse().map((msg, idx) => (
-                  <li key={idx} className="flex justify-between border-b border-cyan-500/10 pb-1 hover:text-cyan-300 transition-colors">
-                    <span className="truncate max-w-[70%]">{msg.content.substring(0, 50)}...</span>
-                    <span className="text-cyan-500/50 shrink-0">{new Date(msg.timestamp).toLocaleTimeString()}</span>
-                  </li>
-                ))}
-                {messages.length === 0 && <li className="text-cyan-500/50">NO ENGRAMS FOUND</li>}
-              </ul>
-            </div>
-          </div>
-        );
-      case 'history':
-        return (
-          <div className="flex flex-col gap-4 h-full min-h-[420px]">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-cyan-400 font-bold">CONVERSATION ARCHIVE</h3>
-                <p className="text-[10px] text-cyan-500/60 mt-1">Saved chats stay out of your workspace until you choose to reopen one.</p>
-              </div>
-              <button
-                onClick={onNewConversation}
-                className="shrink-0 px-3 py-2 rounded border border-cyan-400/40 bg-cyan-950/50 text-cyan-200 hover:bg-cyan-900/60 text-[10px] font-bold tracking-wider"
-              >
-                + NEW CHAT
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar">
-              {historyLoading && <div className="text-cyan-500/60 text-xs py-4">INDEXING CONVERSATIONS...</div>}
-              {!historyLoading && conversations.length === 0 && (
-                <div className="border border-cyan-500/20 rounded-lg bg-black/40 p-6 text-center">
-                  <History className="mx-auto text-cyan-500/50 mb-3" size={24} />
-                  <div className="text-cyan-200 text-sm">No saved conversations yet.</div>
-                  <div className="text-cyan-500/50 text-xs mt-1">Your next conversation will appear here automatically.</div>
-                </div>
-              )}
-              {conversations.map(conversation => (
-                <button
-                  key={conversation.id}
-                  onClick={() => onOpenConversation?.(conversation.id)}
-                  className="w-full text-left p-3 rounded-lg border border-cyan-500/20 bg-black/40 hover:bg-cyan-950/50 hover:border-cyan-400/50 transition-all"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="text-cyan-100 text-sm font-semibold line-clamp-2">{conversation.title}</span>
-                    <span className="shrink-0 text-[9px] text-cyan-500/60">{conversation.messageCount} MSG</span>
-                  </div>
-                  <div className="text-[10px] text-cyan-500/50 mt-2">
-                    {conversation.updatedAt ? new Date(conversation.updatedAt).toLocaleString() : 'Saved conversation'}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      case 'projects':
-        return (
-          <div className="flex flex-col gap-4">
-            <h3 className="text-cyan-400 font-bold mb-2">ACTIVE DIRECTORIES</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 hover:scale-[1.02] hover:shadow-[0_0_15px_rgba(0,255,255,0.2)] transition-all cursor-pointer">
-                <div className="text-cyan-400 text-lg mb-1">APP.TSX</div>
-                <div className="text-cyan-500/50 text-xs mb-2">MAIN RENDER THREAD</div>
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-green-400">STATUS: ACTIVE</span>
-                  <span className="text-cyan-300">100%</span>
-                </div>
-              </div>
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 hover:scale-[1.02] hover:shadow-[0_0_15px_rgba(0,255,255,0.2)] transition-all cursor-pointer">
-                <div className="text-cyan-400 text-lg mb-1">HOLOGRAM_CORE.TSX</div>
-                <div className="text-cyan-500/50 text-xs mb-2">WEBGL RENDERER</div>
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-green-400">STATUS: ACTIVE</span>
-                  <span className="text-cyan-300">100%</span>
-                </div>
-              </div>
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 hover:scale-[1.02] hover:shadow-[0_0_15px_rgba(0,255,255,0.2)] transition-all cursor-pointer">
-                <div className="text-cyan-400 text-lg mb-1">SERVER.JS</div>
-                <div className="text-cyan-500/50 text-xs mb-2">EXPRESS PROXY & LLM INTERFACE</div>
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-green-400">STATUS: LISTENING (PORT 3000)</span>
-                  <span className="text-cyan-300">100%</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      case 'devices':
-        return null;
-      case 'status':
-        return (
-          <div className="flex flex-col gap-4">
-            <h3 className="text-cyan-400 font-bold mb-2">FULL SYSTEM DIAGNOSTICS</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 text-center hover:scale-[1.05] hover:border-cyan-400 transition-all">
-                <div className="text-cyan-500/50 text-xs mb-1">UPTIME</div>
-                <div className="text-2xl text-cyan-300">{(perfTime / 1000).toFixed(0)}s</div>
-              </div>
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 text-center hover:scale-[1.05] hover:border-cyan-400 transition-all">
-                <div className="text-cyan-500/50 text-xs mb-1">NETWORK</div>
-                <div className={onLine ? "text-2xl text-green-400" : "text-2xl text-red-400"}>{onLine ? 'NOMINAL' : 'OFFLINE'}</div>
-              </div>
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 text-center hover:scale-[1.05] hover:border-cyan-400 transition-all">
-                <div className="text-cyan-500/50 text-xs mb-1">LATENCY</div>
-                <div className="text-2xl text-cyan-300">{latency}ms</div>
-              </div>
-              <div className="bg-black/50 p-4 rounded border border-cyan-500/20 text-center hover:scale-[1.05] hover:border-cyan-400 transition-all">
-                <div className="text-cyan-500/50 text-xs mb-1">POWER CORE</div>
-                <div className="text-2xl text-green-400">{batteryLevel}</div>
-              </div>
-            </div>
-            <div className="bg-black/50 p-4 rounded border border-cyan-500/20">
-              <div className="text-cyan-500/50 text-xs mb-2">SUBSYSTEMS OVERVIEW</div>
-              <div className="space-y-2">
-                <div className="flex justify-between items-center text-sm hover:bg-cyan-900/30 px-2 py-1 rounded transition-colors"><span className="text-cyan-100">LLM INFERENCE</span><span className="text-green-400">NOMINAL</span></div>
-                <div className="flex justify-between items-center text-sm hover:bg-cyan-900/30 px-2 py-1 rounded transition-colors"><span className="text-cyan-100">WEBGL CANVAS</span><span className="text-green-400">NOMINAL</span></div>
-                <div className="flex justify-between items-center text-sm hover:bg-cyan-900/30 px-2 py-1 rounded transition-colors"><span className="text-cyan-100">SPEECH SYNTHESIS</span><span className="text-green-400">NOMINAL</span></div>
-                <div className="flex justify-between items-center text-sm hover:bg-cyan-900/30 px-2 py-1 rounded transition-colors"><span className="text-cyan-100">AUDIO ANALYSIS</span><span className="text-green-400">NOMINAL</span></div>
-              </div>
-            </div>
-          </div>
-        );
-            case 'settings':
-        return (
-          <div className="flex flex-col gap-4">
-            <h3 className="text-cyan-400 font-bold mb-2">SYSTEM PREFERENCES</h3>
-            <div className="space-y-4">
-              <div className="flex justify-between items-center border-b border-cyan-500/10 pb-4 hover:bg-cyan-900/20 p-2 rounded transition-colors">
-                <div>
-                  <div className="text-cyan-100 text-sm">Hologram Color</div>
-                  <div className="text-cyan-500/50 text-xs">Select ambient projection color.</div>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => setThemeColor && setThemeColor('#22d3ee')} className={`w-6 h-6 rounded-full bg-[#22d3ee] ${themeColor === '#22d3ee' ? 'ring-2 ring-white scale-110' : 'opacity-50'} transition-all`} title="Stark Blue" />
-                  <button onClick={() => setThemeColor && setThemeColor('#fb923c')} className={`w-6 h-6 rounded-full bg-[#fb923c] ${themeColor === '#fb923c' ? 'ring-2 ring-white scale-110' : 'opacity-50'} transition-all`} title="Arc Reactor Orange" />
-                  <button onClick={() => setThemeColor && setThemeColor('#ef4444')} className={`w-6 h-6 rounded-full bg-[#ef4444] ${themeColor === '#ef4444' ? 'ring-2 ring-white scale-110' : 'opacity-50'} transition-all`} title="Stealth Red" />
-                </div>
-              </div>
-              <div className="flex justify-between items-center border-b border-cyan-500/10 pb-4 hover:bg-cyan-900/20 p-2 rounded transition-colors">
-                <div>
-                  <div className="text-cyan-100 text-sm">Holographic Projection Density</div>
-                  <div className="text-cyan-500/50 text-xs">Adjust the opacity of the 3D core interface.</div>
-                </div>
-                <input type="range" min="0" max="100" defaultValue="80" className="accent-cyan-400 cursor-pointer hover:scale-110 transition-transform" />
-              </div>
-              <div className="flex justify-between items-center border-b border-cyan-500/10 pb-4 hover:bg-cyan-900/20 p-2 rounded transition-colors">
-                <div>
-                  <div className="text-cyan-100 text-sm">Hologram Intensity</div>
-                  <div className="text-cyan-500/50 text-xs">Scales the bloom effect and emission color brightness.</div>
-                </div>
-                <input 
-                  type="range" 
-                  min="0" 
-                  max="200" 
-                  value={hologramIntensity * 100} 
-                  onChange={(e) => setHologramIntensity && setHologramIntensity(parseInt(e.target.value) / 100)} 
-                  className="accent-cyan-400 cursor-pointer hover:scale-110 transition-transform" 
-                />
-              </div>
-              <div className="flex justify-between items-center border-b border-cyan-500/10 pb-4 hover:bg-cyan-900/20 p-2 rounded transition-colors">
-                <div>
-                  <div className="text-cyan-100 text-sm">Voice Feedback</div>
-                  <div className="text-cyan-500/50 text-xs">Toggle auditory responses from A.D.V.I.S.</div>
-                </div>
-                <div 
-                  onClick={() => setSoundEnabled && setSoundEnabled(!soundEnabled)}
-                  className={`w-10 h-5 rounded-full relative cursor-pointer transition-colors ${soundEnabled ? 'bg-cyan-600/50 shadow-[0_0_10px_rgba(0,255,255,0.3)]' : 'bg-slate-800'}`}
-                >
-                  <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-all ${soundEnabled ? 'right-1 bg-cyan-400' : 'left-1 bg-slate-500'}`} />
-                </div>
-              </div>
-              <div className="flex justify-between items-center border-b border-cyan-500/10 pb-4 hover:bg-cyan-900/20 p-2 rounded transition-colors">
-                <div>
-                  <div className="text-cyan-100 text-sm">Speech Rate</div>
-                  <div className="text-cyan-500/50 text-xs">Adjust the speed of A.D.V.I.S. voice output ({speechRate?.toFixed(2)}x).</div>
-                </div>
-                <input 
-                  type="range" 
-                  min="0.8" 
-                  max="1.2" 
-                  step="0.05"
-                  value={speechRate} 
-                  onChange={(e) => setSpeechRate && setSpeechRate(parseFloat(e.target.value))} 
-                  className="accent-cyan-400 cursor-pointer hover:scale-110 transition-transform" 
-                />
-              </div>
-              
-              <div className="flex justify-between items-center border-b border-cyan-500/10 pb-4 hover:bg-cyan-900/20 p-2 rounded transition-colors">
-                <div>
-                  <div className="text-cyan-100 text-sm">Computer Vision Hand Tracking</div>
-                  <div className="text-cyan-500/50 text-xs">Enable camera to track hand movements and gestures.</div>
-                </div>
-                <div 
-                  onClick={() => setCvEnabled && setCvEnabled(!cvEnabled)}
-                  className={`w-10 h-5 rounded-full relative cursor-pointer transition-colors ${cvEnabled ? 'bg-cyan-600/50 shadow-[0_0_10px_rgba(0,255,255,0.3)]' : 'bg-slate-800'}`}
-                >
-                  <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-all ${cvEnabled ? 'right-1 bg-cyan-400' : 'left-1 bg-slate-500'}`} />
-                </div>
-              </div>
+const colorChoices = [
+  { hex: '#22d3ee', label: 'Stark Blue' }, { hex: '#fb923c', label: 'Arc Reactor Orange' }, { hex: '#ef4444', label: 'Stealth Red' },
+];
+function SettingsSurface({
+  hologramIntensity = 1, setHologramIntensity, soundEnabled = true, setSoundEnabled,
+  themeColor, setThemeColor, speechRate = 1.05, setSpeechRate,
+  strictSecurity = false, setStrictSecurity, triggerBarnDoor, triggerCleanSlate, cvEnabled, setCvEnabled,
+}: ViewProps) {
+  return <div className="advis-workspace-stack">
+    <section className="advis-workspace-card advis-workspace-setting-group" aria-label="Projection">
+      <h3>Projection</h3>
+      <Setting label="Hologram color" detail="Select an ambient color for the console.">{(labelId, detailId) =>
+        <div className="advis-workspace-swatches" role="group" aria-labelledby={labelId} aria-describedby={detailId}>
+          {colorChoices.map(({ hex, label }) => <button key={hex} type="button" aria-label={label} title={label}
+            className="advis-workspace-swatch" disabled={!setThemeColor} aria-pressed={themeColor === hex}
+            onClick={() => setThemeColor?.(hex)}><i aria-hidden="true" style={{ backgroundColor: hex }} /></button>)}
+        </div>}
+      </Setting>
+      <Setting label="Hologram intensity" detail="Adjust projection emission and bloom.">{(labelId, detailId) =>
+        <div className="advis-workspace-range"><input type="range" aria-labelledby={labelId} aria-describedby={detailId}
+          min="0" max="200" value={Math.round(hologramIntensity * 100)} disabled={!setHologramIntensity}
+          onChange={event => setHologramIntensity?.(Number(event.target.value) / 100)} />
+          <span aria-hidden="true">{Math.round(hologramIntensity * 100)}%</span></div>}
+      </Setting>
+    </section>
+    <section className="advis-workspace-card advis-workspace-setting-group" aria-label="Voice">
+      <h3>Voice</h3>
+      <Setting label="Voice feedback" detail="Play spoken responses when supported.">{(labelId, detailId) =>
+        <SettingSwitch checked={soundEnabled} onChange={setSoundEnabled} labelId={labelId} detailId={detailId} />}
+      </Setting>
+      <Setting label="Speech rate" detail="Set the speed of ADVIS voice output.">{(labelId, detailId) =>
+        <div className="advis-workspace-range"><input type="range" aria-labelledby={labelId} aria-describedby={detailId}
+          min=".8" max="1.2" step=".05" value={speechRate} disabled={!setSpeechRate}
+          onChange={event => setSpeechRate?.(Number(event.target.value))} />
+          <span aria-hidden="true">{speechRate.toFixed(2)}×</span></div>}
+      </Setting>
+    </section>
+    <section className="advis-workspace-card advis-workspace-setting-group" aria-label="Camera and security">
+      <h3>Camera and security</h3>
+      <Setting label="Computer vision hand tracking" detail="Use the camera for hand gestures when permitted.">{(labelId, detailId) =>
+        <SettingSwitch checked={!!cvEnabled} onChange={setCvEnabled} labelId={labelId} detailId={detailId} />}
+      </Setting>
+      <Setting label="Strict security mode" detail="Ask for an extra confirmation before sensitive commands.">{(labelId, detailId) =>
+        <SettingSwitch checked={strictSecurity} onChange={setStrictSecurity} labelId={labelId} detailId={detailId} />}
+      </Setting>
+    </section>
+    <section className="advis-workspace-card advis-workspace-setting-group advis-workspace-danger" aria-label="Critical protocols">
+      <h3>Critical protocols</h3>
+      <Setting label="Clean Slate" detail="Remove conversational records.">{() =>
+        <button type="button" className="advis-workspace-button" disabled={!triggerCleanSlate} onClick={triggerCleanSlate}>Initiate</button>}
+      </Setting>
+      <Setting label="Barn Door" detail="Lock down console access.">{() =>
+        <button type="button" className="advis-workspace-button" disabled={!triggerBarnDoor} onClick={triggerBarnDoor}>Lockdown</button>}
+      </Setting>
+    </section>
+  </div>;
+}
 
-              <div className="flex justify-between items-center border-b border-cyan-500/10 pb-4 hover:bg-cyan-900/20 p-2 rounded transition-colors">
-                <div>
-                  <div className="text-cyan-100 text-sm">Strict Security Mode</div>
-                  <div className="text-cyan-500/50 text-xs">Require biometric verification for sensitive commands.</div>
-                </div>
-                <div 
-                  onClick={() => setStrictSecurity && setStrictSecurity(!strictSecurity)}
-                  className={`w-10 h-5 rounded-full relative cursor-pointer transition-colors ${strictSecurity ? 'bg-cyan-600/50 shadow-[0_0_10px_rgba(0,255,255,0.3)]' : 'bg-slate-800'}`}
-                >
-                  <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-all ${strictSecurity ? 'right-1 bg-cyan-400' : 'left-1 bg-slate-500'}`} />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-4 mt-6">
-                <h4 className="text-red-400 font-bold text-sm tracking-widest border-b border-red-500/20 pb-2">CRITICAL PROTOCOLS</h4>
-                
-                <div className="flex justify-between items-center bg-red-950/20 border border-red-500/20 p-4 rounded hover:bg-red-900/30 transition-colors">
-                  <div>
-                    <div className="text-red-400 text-sm font-bold tracking-wider">CLEAN SLATE PROTOCOL</div>
-                    <div className="text-red-500/60 text-xs">Purges all local and remote conversational records immediately.</div>
-                  </div>
-                  <button 
-                    onClick={triggerCleanSlate}
-                    className="px-4 py-2 bg-red-900/50 hover:bg-red-500 text-red-200 hover:text-black text-xs font-bold tracking-widest transition-colors rounded border border-red-500/50"
-                  >
-                    INITIATE
-                  </button>
-                </div>
-                
-                <div className="flex justify-between items-center bg-red-950/20 border border-red-500/20 p-4 rounded hover:bg-red-900/30 transition-colors">
-                  <div>
-                    <div className="text-red-400 text-sm font-bold tracking-wider">BARN DOOR PROTOCOL</div>
-                    <div className="text-red-500/60 text-xs">Engages global lockdown and restricts all interface access.</div>
-                  </div>
-                  <button 
-                    onClick={triggerBarnDoor}
-                    className="px-4 py-2 bg-red-900/50 hover:bg-red-500 text-red-200 hover:text-black text-xs font-bold tracking-widest transition-colors rounded border border-red-500/50"
-                  >
-                    LOCKDOWN
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      default:
-        return <div>MODULE NOT FOUND</div>;
-    }
-  };
-
-  return (
-    <AnimatePresence>
-      <motion.div 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="absolute inset-0 z-40 bg-[#050a0bde] flex items-center justify-center p-2.5 sm:p-8 pointer-events-auto"
-      >
-        <motion.div 
-          initial={{ scale: 0.95, y: 20 }}
-          animate={{ scale: 1, y: 0 }}
-          exit={{ scale: 0.95, y: 20 }}
-          className="advis-sheet w-full max-w-4xl max-h-full flex flex-col overflow-hidden"
-        >
-          <header className="advis-sheet-header flex justify-between items-center gap-2 p-4 sm:p-5">
-            <div>
-              <small className="advis-kicker">ADVIS workspace</small>
-              <h2>{{memory: 'Memory core', history: 'History', projects: 'Projects', status: 'System status', settings: 'Settings'}[currentView] ?? currentView}</h2>
-            </div>
-            <button type="button" aria-label={`Close ${currentView}`} onClick={() => setView('home')} className="advis-icon-button">
-              <X size={20} aria-hidden="true" />
-            </button>
-          </header>
-          <div className="p-4 sm:p-7 overflow-y-auto flex-1 custom-scrollbar">
-            {renderContent()}
-          </div>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
-  );
+export function ViewModal(props: ViewProps) {
+  const { currentView, ownerPaired, setView } = props;
+  const supported = Object.prototype.hasOwnProperty.call(viewInfo, currentView);
+  const sheetRef = useRef<HTMLElement>(null);
+  useWorkspaceSheetFocus(sheetRef, supported);
+  if (!supported) return null;
+  const view = currentView as WorkspaceView;
+  const info = viewInfo[view];
+  const close = () => setView('home');
+  const ownerRequired = !ownerPaired && (view === 'history' || view === 'memory' || view === 'projects');
+  return <div className="advis-workspace-scrim fixed inset-0 z-40 grid place-items-center p-2.5 sm:p-8 pointer-events-auto">
+    {ownerRequired ? <section ref={sheetRef} onKeyDown={event => handleWorkspaceSheetKey(event, close)} tabIndex={-1} key="owner-gate" role="dialog" aria-modal="true" aria-labelledby="advis-workspace-gate"
+      data-advis-motion-panel="workspace" data-advis-surface="owner-gate" className="advis-sheet advis-workspace-sheet w-full max-w-md">
+      <header className="advis-sheet-header advis-workspace-heading">
+        <info.icon size={23} aria-hidden="true" />
+        <h2 id="advis-workspace-gate">Owner workspace required</h2>
+      </header>
+      <div className="advis-workspace-body advis-workspace-stack">
+        <p>Open the one-time owner setup link from your local ADVIS terminal to access history, memory, or projects.</p>
+        <button data-advis-sheet-initial type="button" className="advis-workspace-button justify-self-start" onClick={close}>Back to console</button>
+      </div>
+    </section> : <section ref={sheetRef} onKeyDown={event => handleWorkspaceSheetKey(event, close)} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="advis-workspace-title"
+      data-advis-motion-panel="workspace" data-advis-surface={view}
+      className="advis-sheet advis-workspace-sheet w-full max-w-4xl max-h-full flex flex-col overflow-hidden">
+      <header className="advis-sheet-header advis-workspace-heading">
+        <info.icon size={23} aria-hidden="true" />
+        <div><h2 id="advis-workspace-title">{info.title}</h2><p>{info.detail}</p></div>
+        <button data-advis-sheet-initial type="button" aria-label={`Close ${view}`} onClick={close} className="advis-icon-button"><X size={20} aria-hidden="true" /></button>
+      </header>
+      <div key={view} className="advis-workspace-body custom-scrollbar" data-advis-subview={view}>
+        {view === 'memory' && <MemorySurface messages={props.messages} onOpen={props.onOpenWorkspaceMemory} />}
+        {view === 'history' && <HistorySurface onOpen={props.onOpenConversation} onNew={props.onNewConversation} />}
+        {view === 'projects' && <ProjectSurface />}
+        {view === 'status' && <StatusSurface model={props.coreStatus} />}
+        {view === 'settings' && <SettingsSurface {...props} />}
+      </div>
+    </section>}
+  </div>;
 }

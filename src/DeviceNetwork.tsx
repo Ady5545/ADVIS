@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { handleWorkspaceSheetKey, useWorkspaceSheetFocus } from './assistant/useWorkspaceSheetFocus';
+import './assistant/workspaceSurfaceMotion.css';
 import { deviceKind } from './assistant/deviceReadiness';
 import { attendedReadiness, displayScopeLabel, orderEnrolledDevices } from './assistant/attendedDeviceFlow';
-import { Copy, Radio, RefreshCw, Send, ShieldCheck, Smartphone, Monitor, X, Check, AlertTriangle, MonitorPlay, Square } from "lucide-react";
+import { Copy, Radio, RefreshCw, Send, ShieldCheck, Smartphone, Monitor, X, Check, AlertTriangle, MonitorPlay, Square, ChevronDown } from "lucide-react";
 
 type Device = {
   id: string;
@@ -108,6 +110,9 @@ function deviceTimestamp(value?: number) {
 }
 
 export function DeviceNetwork({ visible = false, onClose }: { visible?: boolean; onClose?: () => void }) {
+  const deckSheetRef = useRef<HTMLDivElement>(null);
+  useWorkspaceSheetFocus(deckSheetRef, visible);
+  const [collapsedDevice, setCollapsedDevice] = useState<string | null>(null);
   const [networkId, setNetworkId] = useState(() => localStorage.getItem(NETWORK_KEY) || "");
   const [deviceToken, setDeviceToken] = useState(() => localStorage.getItem(TOKEN_KEY) || "");
   const [ownerToken, setOwnerToken] = useState(() => localStorage.getItem(OWNER_TOKEN_KEY) || "");
@@ -670,6 +675,7 @@ export function DeviceNetwork({ visible = false, onClose }: { visible?: boolean;
 
   const directory = orderEnrolledDevices(devices, deviceId);
   const selectedTarget = directory.find(item => item.id === selectedDevice);
+  const selectedDetailsExpanded = !selectedTarget || collapsedDevice !== selectedTarget.id;
   const freshDirectory = lastSync > 0 && directoryNow - lastSync < 35000;
   const connectedTarget = Boolean(selectedTarget && !selectedTarget.current && selectedTarget.id !== deviceId
     && selectedTarget.status === "ONLINE" && freshDirectory);
@@ -960,19 +966,21 @@ export function DeviceNetwork({ visible = false, onClose }: { visible?: boolean;
 
   return (
     <div className="fixed inset-0 z-50 bg-[#050a0bde] flex items-center justify-center p-2.5 sm:p-5 pointer-events-auto">
-      <div className="advis-sheet w-full max-w-5xl max-h-[94dvh] overflow-y-auto p-3 sm:p-5 custom-scrollbar">
+      <div ref={deckSheetRef} role="dialog" aria-modal="true" aria-labelledby="advis-devices-title" tabIndex={-1}
+        onKeyDown={event => handleWorkspaceSheetKey(event, onClose, Boolean(remoteStream || remoteSessionRequest || incoming || activeSessionRef.current))}
+        data-advis-motion-panel="workspace" data-advis-surface="devices"
+        className="advis-sheet advis-workspace-sheet advis-device-sheet w-full max-w-5xl max-h-[94dvh] overflow-y-auto p-3 sm:p-5 custom-scrollbar">
     <div className="flex flex-col gap-5 text-cyan-100">
-      <div className="flex items-center justify-between gap-3">
+      <div className="advis-device-heading flex justify-between">
         <div>
-          <p className="advis-kicker">Device network</p>
-          <h3 className="advis-sheet-title">Devices</h3>
+          <h2 id="advis-devices-title" className="advis-sheet-title">Devices</h2>
           <p className="text-sm text-slate-300 mt-1">Private device directory · attended screen viewing</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span className={networkId && deviceToken ? "text-green-300 text-[10px] border border-green-400/30 bg-green-400/10 px-2 py-1 rounded" : "text-amber-300 text-[10px] border border-amber-400/30 bg-amber-400/10 px-2 py-1 rounded"}>
             {networkId && deviceToken ? "NETWORK LINKED" : "NOT CONNECTED"}
           </span>
-          {onClose && <button type="button" className="advis-icon-button" onClick={onClose} aria-label="Close devices">
+          {onClose && <button data-advis-sheet-initial type="button" className="advis-icon-button" onClick={onClose} aria-label="Close devices">
             <X size={20} aria-hidden="true" />
           </button>}
         </div>
@@ -1007,10 +1015,11 @@ export function DeviceNetwork({ visible = false, onClose }: { visible?: boolean;
             {directory.map(device => {
               const isCurrent = device.current || device.id === deviceId;
               const kind = deviceKind(device);
-              return <li key={device.id} className={"flex min-w-0 items-center gap-2 rounded-lg border " +
+              return <li key={device.id} className={"advis-device-row flex min-w-0 items-center gap-2 rounded-lg border " +
                 (selectedDevice === device.id ? "border-cyan-300/60 bg-cyan-500/10" : "border-cyan-500/20 bg-slate-950/70")}>
                 <button type="button" aria-controls="advis-selected-device" aria-pressed={selectedDevice === device.id} onClick={() => {
                   setSelectedDevice(device.id);
+                  setCollapsedDevice(null);
                   if (window.matchMedia("(max-width: 767px)").matches) {
                     requestAnimationFrame(() => selectedDevicePanel.current?.scrollIntoView({ block: "nearest" }));
                   }
@@ -1032,16 +1041,25 @@ export function DeviceNetwork({ visible = false, onClose }: { visible?: boolean;
             })}
           </ul> : <p className="rounded-lg border border-cyan-500/20 p-3 text-sm text-slate-300">
             {lastSync ? "No devices were returned for this private network." : "Waiting for the authenticated device list."}</p>}
-          <div ref={selectedDevicePanel} id="advis-selected-device" aria-label="Selected device" className="rounded-lg border border-cyan-500/25 bg-slate-950/75 p-3">
-            <p className="break-words text-base font-semibold text-cyan-50">{selectedTarget?.name || "No device selected"}</p>
-            {selectedTarget && <p className="mt-1 break-words text-xs text-slate-300">{selectedTarget.platform} · Enrolled: {deviceTimestamp(selectedTarget.createdAt)}</p>}
-            <p className="mt-3 text-sm font-medium text-cyan-100">{connectionReadiness.label}</p>
-            <p id="advis-connection-readiness" className="mt-1 text-xs text-slate-200">{connectionReadiness.detail}</p>
-            <button type="button" aria-describedby="advis-connection-readiness" onClick={startRemoteSession}
-              disabled={!connectionReadiness.ready || busy}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-cyan-300/50 bg-cyan-500/20 px-3 py-2 text-sm font-medium text-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50">
-              <MonitorPlay size={16} aria-hidden="true" /> Request screen view
-            </button>
+          <div ref={selectedDevicePanel} id="advis-selected-device" aria-label="Selected device" className="advis-device-selection">
+            {selectedTarget ? <button type="button" className="advis-device-selection-toggle" aria-expanded={selectedDetailsExpanded}
+              aria-controls="advis-selected-device-details" onClick={() => setCollapsedDevice(selectedDetailsExpanded ? selectedTarget.id : null)}>
+              <span>{selectedTarget.name}</span><ChevronDown size={17} aria-hidden="true" />
+            </button> : <p className="p-3 font-semibold">No device selected</p>}
+            <div id="advis-selected-device-details" className="advis-workspace-disclosure" inert={!selectedDetailsExpanded} aria-hidden={!selectedDetailsExpanded}>
+              <div><div className="advis-device-selection-body">
+                <div key={selectedTarget?.id ?? 'empty'} className="advis-device-selection-content">
+                  {selectedTarget && <p className="break-words text-xs text-slate-300">{selectedTarget.platform} · Enrolled: {deviceTimestamp(selectedTarget.createdAt)}</p>}
+                  <p className="mt-2 text-sm font-medium text-cyan-100">{connectionReadiness.label}</p>
+                  <p id="advis-connection-readiness" className="mt-1 text-xs text-slate-200">{connectionReadiness.detail}</p>
+                </div>
+                <button type="button" aria-describedby="advis-connection-readiness" onClick={startRemoteSession}
+                  disabled={!connectionReadiness.ready || busy}
+                  className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-cyan-300/50 bg-cyan-500/20 px-3 py-2 text-sm font-medium text-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50">
+                  <MonitorPlay size={16} aria-hidden="true" /> Request screen view
+                </button>
+              </div></div>
+            </div>
           </div>
         </div>
         {ownerToken && <details onToggle={event => setArchiveOpen(event.currentTarget.open)} className="mt-4 rounded-lg border border-cyan-500/20 p-3">

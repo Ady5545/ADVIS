@@ -17,6 +17,7 @@ import { instrumentReadout } from './assistant/consoleInstrument';
 import './assistant/consoleInstrument.css';
 import './assistant/flightDeck.css';
 import { MissionCenter } from './assistant/MissionCenter';
+import { parseResearchIntent } from './assistant/researchDeskModel';
 import { parseLocalGuideIntent } from './assistant/jarvisGuideIntent';
 import type { GuideId } from './assistant/jarvisGuideModel';
 import { CommandPalette } from './assistant/CommandPalette';
@@ -28,12 +29,13 @@ import { butlerGreeting, localButlerReply } from './assistant/butlerPersona.mjs'
 import { useVoicePlayback } from './assistant/useVoicePlayback';
 import { pronunciationPreviewText, readVoicePreferences, recognitionLocale } from './assistant/voiceModel';
 import { useConsoleAccessibility } from './assistant/consoleAccessibility';
+import { useDeckMotion } from './assistant/useDeckMotion';
 import './assistant/consoleAccessibility.css';
 import { playStateTransitionSound } from './audioEffects';
 import { ViewModal } from './ViewModal';
 import { DeviceNetwork } from './DeviceNetwork';
 import { MobileNav } from './MobileNav';
-import { Fingerprint, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { motion, MotionConfig } from 'framer-motion';
 import { useHandTracking, HandTrackingData } from './useHandTracking';
 import { MediaPipeAdapter } from './MediaPipeAdapter';
@@ -119,10 +121,12 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   const [missionOpen, setMissionOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [missionSection, setMissionSection] = useState<string | null>(null);
+  const [researchDraft, setResearchDraft] = useState<{ query: string } | null>(null);
   const [guideRequest, setGuideRequest] = useState<{ id: GuideId | null } | null>(null);
   function closeMission() {
     setMissionOpen(false);
     setGuideRequest(null);
+    setResearchDraft(null);
   }
   function openMission(section: string | null = null) {
     setMissionSection(section);
@@ -202,6 +206,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   const [currentView, setCurrentView] = useState<string>('home');
   const [currentConversationId, setCurrentConversationId] = useState<string>('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const captureDeckPress = useDeckMotion(containerRef, { mission: missionOpen, palette: paletteOpen, view: currentView }, reducedMotion);
   const idleProjectionRef = useRef<HTMLDivElement>(null);
   const [idleProjectionFrame, setIdleProjectionFrame] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   
@@ -290,17 +295,23 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   };
   
   const [barnDoorActive, setBarnDoorActive] = useState<boolean>(false);
+  const consoleLockDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (barnDoorActive && consoleLockDialog.current && !consoleLockDialog.current.open) consoleLockDialog.current.showModal();
+  }, [barnDoorActive]);
   
-  const [biometricActive, setBiometricActive] = useState<boolean>(false);
-  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
-
-  const requireBiometric = (action: () => void) => {
-    if (strictSecurity) {
-      setPendingAction(() => action);
-      setBiometricActive(true);
-    } else {
-      action();
-    }
+  const confirmDialog = useRef<HTMLDialogElement>(null);
+  const [pendingAction, setPendingAction] = useState<{ action: () => void; title: string; note: string } | null>(null);
+  useEffect(() => {
+    if (pendingAction && confirmDialog.current && !confirmDialog.current.open) confirmDialog.current.showModal();
+  }, [pendingAction]);
+  const requireConfirmation = (action: () => void, title: string, note: string) => {
+    if (strictSecurity) setPendingAction({ action, title, note });
+    else action();
+  };
+  const dismissConfirmation = () => {
+    confirmDialog.current?.close();
+    setPendingAction(null);
   };
 
   const handleCleanSlate = async () => {
@@ -312,7 +323,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: "clear chat", mode: "normal", deviceId: localStorage.getItem('advis_device_id'), conversationId: currentConversationId })
       });
-      if (soundEnabled) playback.play("Clean slate protocol engaged, sir. All records expunged.", voicePrefs, speechRate);
+      if (soundEnabled) playback.play("The conversation screen was cleared.", voicePrefs, speechRate);
     } catch (e: any) {
       console.warn("clean slate warn:", e.message);
     }
@@ -449,6 +460,12 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     playback.stop();
     voice.stop();
     
+    const research = file ? null : parseResearchIntent(text);
+    if (research !== null) {
+      setResearchDraft({ query: research });
+      openMission('research');
+      return 'Review the topic in Research Desk, then choose Search Wikipedia.';
+    }
     const requestedGuide = file ? undefined : parseLocalGuideIntent(text);
     if (requestedGuide !== undefined) {
       setGuideRequest({ id: requestedGuide });
@@ -788,7 +805,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
       <GestureProvider handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession}>
-        <div ref={containerRef} data-advis-quiet={quiet} data-advis-reduced={reducedMotion} className="advis-shell relative w-full overflow-hidden text-white font-sans">
+        <div ref={containerRef} onClickCapture={captureDeckPress} data-advis-quiet={quiet} data-advis-reduced={reducedMotion} className="advis-shell relative w-full overflow-hidden text-white font-sans">
         {!reducedMotion && <div
           className="pointer-events-none absolute inset-0 z-0 opacity-30 transition-opacity duration-300"
           style={{
@@ -982,7 +999,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       )}
       
       {currentSpatialObject && (
-        <div className="advis-spatial-panel advis-spatial-primary fixed top-8 left-8 z-40 pointer-events-auto flex flex-col gap-3 max-w-[340px] font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/80 p-3.5 rounded-lg border border-cyan-500/30 backdrop-blur-md shadow-2xl">
+        <div className="advis-deck-fragment advis-spatial-panel advis-spatial-primary fixed top-8 left-8 z-40 pointer-events-auto flex flex-col gap-3 max-w-[340px] font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/80 p-3.5 rounded-lg border border-cyan-500/30 backdrop-blur-md shadow-2xl">
           <div className="flex flex-col border-l-2 border-cyan-400 pl-3 py-0.5">
             <div className="font-bold tracking-[0.2em] text-cyan-300 uppercase flex items-center justify-between text-[10px]">
               <div className="flex items-center gap-2">
@@ -1131,7 +1148,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
           "Offset": comp.explodedOffset.join(', ')
         };
         return (
-          <div className="advis-spatial-panel advis-spatial-detail fixed top-8 right-8 z-40 pointer-events-auto flex flex-col gap-3 w-80 font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/85 p-4 rounded-xl border border-cyan-400/40 backdrop-blur-md shadow-[0_0_30px_rgba(6,182,212,0.25)]">
+          <div className="advis-deck-fragment advis-spatial-panel advis-spatial-detail fixed top-8 right-8 z-40 pointer-events-auto flex flex-col gap-3 w-80 font-mono text-cyan-400 animate-fade-in mix-blend-screen bg-slate-950/85 p-4 rounded-xl border border-cyan-400/40 backdrop-blur-md shadow-[0_0_30px_rgba(6,182,212,0.25)]">
             <div className="flex items-center justify-between border-b border-cyan-500/30 pb-2">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 bg-cyan-400 rounded-full animate-ping" />
@@ -1187,6 +1204,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         reminderDraft={reminderDraft}
         section={missionSection}
         guideRequest={guideRequest}
+        researchDraft={researchDraft}
         ownerPaired={ownerWorkspace.paired}
         recallDraft={recallDraft}
         pairingError={ownerWorkspace.error}
@@ -1203,9 +1221,11 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       />
 
       <ViewModal 
-        currentView={currentView} 
+        currentView={currentView}
+        coreStatus={coreStatus}
         ownerPaired={ownerWorkspace.paired}
-        setView={setCurrentView} 
+        setView={setCurrentView}
+        onOpenWorkspaceMemory={() => { setCurrentView('home'); openMission('memory'); }}
         messages={messages} 
         onOpenConversation={handleOpenConversation}
         onNewConversation={handleNewConversation}
@@ -1219,100 +1239,48 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         setSpeechRate={setSpeechRate} 
         strictSecurity={strictSecurity}
         setStrictSecurity={setStrictSecurity}
-        triggerBarnDoor={() => requireBiometric(() => setBarnDoorActive(true))}
-        triggerCleanSlate={() => requireBiometric(handleCleanSlate)}
+        triggerBarnDoor={() => requireConfirmation(() => setBarnDoorActive(true), 'Lock this console?', 'You can unlock the console from the lockdown screen.')}
+        triggerCleanSlate={() => requireConfirmation(handleCleanSlate, 'Clear this conversation?', 'This clears the current conversation from the console.')}
         cvEnabled={cvEnabled}
         setCvEnabled={setCvEnabled}
       />
       
-      {/* Barn Door Protocol Overlay */}
       {barnDoorActive && (
-        <div className="fixed inset-0 z-[100] bg-red-950/90 flex flex-col items-center justify-center pointer-events-auto overflow-hidden">
-          <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-20 mix-blend-overlay"></div>
-          <motion.div 
-            animate={{ opacity: reducedMotion ? 1 : [0.5, 1, 0.5] }}
-            transition={reducedMotion ? { duration: 0 } : { repeat: Infinity, duration: 2 }}
-            className="absolute inset-0 border-[20px] border-red-600/50 box-border pointer-events-none"
-          />
-          <motion.div 
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="text-center z-10"
-          >
-            <div className="text-red-500 mb-6 flex justify-center">
-              <svg className="w-32 h-32 animate-pulse drop-shadow-[0_0_10px_rgba(239,68,68,0.8)]" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15h2v2h-2v-2zm0-10h2v8h-2V7z"/></svg>
-            </div>
-            <h1 className="text-4xl md:text-7xl font-mono font-bold tracking-[0.2em] text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] mb-4 uppercase">
-              BARN DOOR PROTOCOL
-            </h1>
-            <p className="text-red-400 text-lg md:text-xl font-mono tracking-widest uppercase mb-12 drop-shadow-[0_0_5px_rgba(239,68,68,0.5)]">
-              System Locked. Unauthorized Access Restricted.
-            </p>
-            <button 
-              onClick={() => setBarnDoorActive(false)}
-              className="px-8 py-4 border-2 border-red-500/50 text-red-500 font-mono tracking-widest hover:bg-red-500 hover:text-black hover:shadow-[0_0_30px_rgba(239,68,68,0.8)] transition-all uppercase rounded font-bold"
-            >
-              OVERRIDE PROTOCOL
-            </button>
-          </motion.div>
-        </div>
+        <dialog ref={consoleLockDialog} data-advis-workspace-blocker aria-labelledby="advis-console-lock-title"
+          className="advis-sensitive-confirm advis-console-lock m-auto w-[min(92vw,420px)] rounded-xl p-4 text-slate-100"
+          onCancel={event => event.preventDefault()}>
+          <div className="advis-deck-fragment">
+            <h2 id="advis-console-lock-title" className="flex items-center gap-2 text-base font-semibold">
+              <Lock aria-hidden="true" size={18} /> Console locked
+            </h2>
+            <p className="my-3 text-sm text-slate-300">This screen covers the ADVIS console. It does not lock your device or sign you out.</p>
+            <button type="button" autoFocus className="advis-lesson-button advis-lesson-primary" onClick={() => {
+              consoleLockDialog.current?.close();
+              setBarnDoorActive(false);
+            }}>Unlock console</button>
+          </div>
+        </dialog>
       )}
 
-      {/* Biometric Scanner Overlay */}
-      {biometricActive && (
-        <div className="absolute inset-0 z-[60] bg-black/80 backdrop-blur-md flex flex-col items-center justify-center font-mono">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="flex flex-col items-center border border-cyan-500/30 bg-cyan-950/20 p-12 rounded-2xl shadow-[0_0_30px_rgba(0,255,255,0.15)] relative overflow-hidden"
-          >
-            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-10 mix-blend-overlay"></div>
-            
-            <motion.div
-              animate={{ y: [0, -10, 0] }}
-              transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
-              className="relative mb-8 text-cyan-400 drop-shadow-[0_0_15px_rgba(34,211,238,0.8)]"
-            >
-              <Fingerprint size={120} strokeWidth={1} />
-              
-              <motion.div 
-                animate={{ top: ['0%', '100%', '0%'] }}
-                transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
-                className="absolute left-0 right-0 h-1 bg-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,1)] z-10 opacity-70"
-              />
-            </motion.div>
-            
-            <div className="text-xl text-cyan-300 tracking-[0.2em] mb-2 z-10 font-bold uppercase drop-shadow-[0_0_5px_rgba(34,211,238,0.5)]">
-              BIOMETRIC VERIFICATION REQUIRED
+      {pendingAction && (
+        <dialog ref={confirmDialog} data-advis-workspace-blocker aria-labelledby="advis-sensitive-title"
+          className="advis-sensitive-confirm m-auto w-[min(92vw,420px)] rounded-xl p-4 text-slate-100"
+          onCancel={event => { event.preventDefault(); dismissConfirmation(); }}>
+          <div className="advis-deck-fragment">
+            <h2 id="advis-sensitive-title" className="flex items-center gap-2 text-base font-semibold">
+              <Lock aria-hidden="true" size={18} /> {pendingAction.title}
+            </h2>
+            <p className="my-3 text-sm text-slate-300">{pendingAction.note}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" autoFocus className="advis-lesson-button" onClick={dismissConfirmation}>Cancel</button>
+              <button type="button" className="advis-lesson-button advis-lesson-primary" onClick={() => {
+                const { action } = pendingAction;
+                dismissConfirmation();
+                action();
+              }}>Confirm</button>
             </div>
-            
-            <div className="text-cyan-500/70 text-sm tracking-widest mb-10 z-10">
-              PLACE FINGER ON SCANNER TO AUTHORIZE
-            </div>
-            
-            <div className="flex gap-4 z-10">
-              <button 
-                onClick={() => setBiometricActive(false)}
-                className="px-6 py-2 border border-cyan-500/50 text-cyan-500 hover:bg-cyan-900/30 transition-colors rounded tracking-widest text-xs"
-              >
-                CANCEL
-              </button>
-              
-              <button 
-                onClick={() => {
-                  setBiometricActive(false);
-                  if (pendingAction) {
-                    setTimeout(() => pendingAction(), 300);
-                  }
-                }}
-                className="px-6 py-2 bg-cyan-500/20 border border-cyan-400 text-cyan-300 hover:bg-cyan-400 hover:text-black transition-colors rounded tracking-widest text-xs shadow-[0_0_10px_rgba(34,211,238,0.3)] hover:shadow-[0_0_20px_rgba(34,211,238,0.6)] font-bold flex items-center gap-2"
-              >
-                <Lock size={14} />
-                AUTHORIZE OVERRIDE
-              </button>
-            </div>
-          </motion.div>
-        </div>
+          </div>
+        </dialog>
       )}
 
       {/* Engineering Mode HUD Overlay (Phase 1A & 1D) */}
