@@ -14,6 +14,7 @@ interface HologramProps {
   themeColor?: string;
   handTracking?: any;
   isSpatial?: boolean;
+  reducedMotion?: boolean;
 }
 
 export function HologramCore({
@@ -24,7 +25,8 @@ export function HologramCore({
   hologramIntensity = 1,
   themeColor = '#0088ff',
   handTracking,
-  isSpatial = false
+  isSpatial = false,
+  reducedMotion = false
 }: HologramProps) {
   const gestureState = useGestureEngine();
   const groupRef = useRef<THREE.Group>(null);
@@ -77,7 +79,8 @@ export function HologramCore({
       arr[i * 3 + 1] = Math.sin(angle) * 2.5;
       arr[i * 3 + 2] = 0;
     }
-    return arr;
+    // Each plane owns its mutable vertex data.
+    return [arr, arr.slice(), arr.slice()];
   }, []);
 
   // The personal ADVIS Core stays in its original blue JARVIS palette.
@@ -142,18 +145,51 @@ export function HologramCore({
       Math.min(1, whiteBlueBase.g * hologramIntensity),
       Math.min(1, whiteBlueBase.b * hologramIntensity)
     );
-    materials.nucleus.color = wb;
+    materials.nucleus.color.copy(wb).lerp(c, 0.35);
+    materials.wave1.color.copy(wb).lerp(c, 0.4);
     materials.ripples.forEach(m => m.color = wb);
   }, [systemState, materials, hologramIntensity, themeColor]);
 
   const pulseTimeRef = useRef(0);
   const bootProgressRef = useRef(0);
-  
-  
 
-  
+  useEffect(() => {
+    if (!reducedMotion) return;
+
+    // Restore a stable pose even when the setting is changed mid-animation.
+    const visible = isSpatial ? 0 : 1;
+    const stateOpacity = systemState === 'OFFLINE' ? 0.52
+      : systemState === 'SPEAKING' || systemState === 'LISTENING' ? 1 : 0.78;
+    groupRef.current?.position.set(0, 0, 0);
+    groupRef.current?.rotation.set(0, 0, 0);
+    groupRef.current?.scale.setScalar(Math.max(0.001, hologramIntensity));
+    for (const object of [nucleusRef.current, innerShellRef.current, particlesRef.current, ripplesRef.current, ringsRef.current]) {
+      object?.rotation.set(0, 0, 0);
+      object?.scale.setScalar(visible);
+    }
+    materials.nucleus.opacity = 0.8 * stateOpacity * visible;
+    materials.shell.opacity = 0.35 * stateOpacity * visible;
+    materials.ripples.forEach(material => { material.opacity = 0; });
+    const particleMaterial = particlesRef.current?.material as THREE.PointsMaterial | undefined;
+    if (particleMaterial) {
+      particleMaterial.size = 0.04;
+      particleMaterial.opacity = 0.55 * stateOpacity * visible;
+    }
+    for (const loop of [waveformRef1.current, waveformRef2.current, waveformRef3.current]) {
+      if (!loop) continue;
+      loop.rotation.z = 0;
+      loop.scale.setScalar(visible);
+      const attribute = loop.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pointsCount; i++) {
+        const angle = i / pointsCount * 2 * Math.PI;
+        attribute.setXY(i, 2.4 * Math.cos(angle), 2.4 * Math.sin(angle));
+      }
+      attribute.needsUpdate = true;
+    }
+  }, [reducedMotion, hologramIntensity, systemState, isSpatial, materials]);
 
   useFrame((state, delta) => {
+    if (reducedMotion) return;
     const time = state.clock.getElapsedTime();
     const pulseRate =
       systemState === 'SEARCHING' ? 5.0 :
@@ -189,7 +225,6 @@ export function HologramCore({
     const curRotX = gestureState.rot.x;
     const curRotY = gestureState.rot.y;
     const curRotZ = gestureState.rot.z;
-    const curEnergy = gestureState.energy.current;
     
     
 
@@ -206,30 +241,13 @@ export function HologramCore({
       groupRef.current.rotation.set(curRotX, curRotY, curRotZ);
     }
 
-    // --- Dynamic Bass and Treble Interpolation & Idle Behavior ---
-    smoothedBassRef.current = THREE.MathUtils.lerp(smoothedBassRef.current, bass + curEnergy * 0.5, 0.15);
-    smoothedTrebleRef.current = THREE.MathUtils.lerp(smoothedTrebleRef.current, treble + curEnergy * 0.3, 0.15);
-
-    let idleBass = 0;
-    let idleTreble = 0;
-
-    if (systemState === 'THINKING' || systemState === 'ANALYZING') {
-      idleBass = (Math.sin(time * 5) * 0.15 + 0.15);
-      idleTreble = (Math.sin(time * 12) * 0.08 + 0.08);
-    } else if (systemState === 'SEARCHING') {
-      idleBass = (Math.sin(time * 8) * 0.2 + 0.2);
-      idleTreble = (Math.sin(time * 18) * 0.1 + 0.1);
-    } else if (systemState === 'BOOTING') {
-      idleBass = 0;
-      idleTreble = 0;
-    } else {
-      // Gentle idle hum
-      idleBass = systemState === 'OFFLINE' ? 0.004 : (Math.sin(time * 1.5) * 0.05 + 0.05);
-      idleTreble = systemState === 'OFFLINE' ? 0.002 : (Math.sin(time * 4.0) * 0.02 + 0.02);
-    }
-
-    const curBass = Math.max(idleBass, smoothedBassRef.current + momentumEnergy * 0.6);
-    const curTreble = Math.max(idleTreble, smoothedTrebleRef.current + momentumEnergy * 0.4);
+    // Voice geometry reacts only to a real capture/playback signal supplied by App.
+    // Computational states remain visible through the shell, palette and status text.
+    const voiceActive = systemState === 'SPEAKING' || systemState === 'LISTENING';
+    smoothedBassRef.current = THREE.MathUtils.lerp(smoothedBassRef.current, voiceActive ? bass : 0, 0.15);
+    smoothedTrebleRef.current = THREE.MathUtils.lerp(smoothedTrebleRef.current, voiceActive ? treble : 0, 0.15);
+    const curBass = voiceActive ? smoothedBassRef.current : 0;
+    const curTreble = voiceActive ? smoothedTrebleRef.current : 0;
 
     // --- 3D Frequency Waveform Loops (Orthogonal Deformations) ---
 
@@ -348,13 +366,6 @@ export function HologramCore({
           ripple.scale.set(scale, scale, scale);
           const fadeOut = Math.max(0, 1 - (rippleCycle / 2.5)); 
           materials.ripples[i].opacity = fadeOut * (audioLevel * 0.8) * bootP * transOpacityFactor * stateVisibility;
-        } else if (systemState === 'LISTENING') {
-          const offset = i * 1.5;
-          const rippleCycle = (time * 1.0 + offset) % 4.0;
-          const scale = 1 + (rippleCycle * 0.15) + curBass * 0.15;
-          ripple.scale.set(scale, scale, scale);
-          const fadeOut = Math.max(0, 1 - (rippleCycle / 4.0)); 
-          materials.ripples[i].opacity = fadeOut * 0.2 * bootP * transOpacityFactor * stateVisibility;
         } else {
           ripple.scale.set(1, 1, 1);
           materials.ripples[i].opacity += (0 - materials.ripples[i].opacity) * 0.15;
@@ -403,7 +414,7 @@ export function HologramCore({
         <bufferGeometry>
           <bufferAttribute
             attach="attributes-position"
-            args={[initialPointsArr, 3]}
+            args={[initialPointsArr[0], 3]}
           />
         </bufferGeometry>
         <primitive object={materials.wave1} attach="material" />
@@ -413,7 +424,7 @@ export function HologramCore({
         <bufferGeometry>
           <bufferAttribute
             attach="attributes-position"
-            args={[initialPointsArr, 3]}
+            args={[initialPointsArr[1], 3]}
           />
         </bufferGeometry>
         <primitive object={materials.wave2} attach="material" />
@@ -423,7 +434,7 @@ export function HologramCore({
         <bufferGeometry>
           <bufferAttribute
             attach="attributes-position"
-            args={[initialPointsArr, 3]}
+            args={[initialPointsArr[2], 3]}
           />
         </bufferGeometry>
         <primitive object={materials.wave3} attach="material" />

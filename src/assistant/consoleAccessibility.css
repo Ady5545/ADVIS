@@ -1,0 +1,68 @@
+/* Cancel decorative CSS motion but keep layout transforms and final states. */
+[data-advis-reduced='true'],
+[data-advis-reduced='true'] *,
+[data-advis-reduced='true'] *::before,
+[data-advis-reduced='true'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+[data-advis-quiet='true'] {
+  color: #f4f7fb;
+  background-color: #080c14;
+  --color-cyan-100: #f0fdff;
+  --color-cyan-200: #c8f6ff;
+  --color-cyan-300: #a9edff;
+  --color-cyan-400: #82defe;
+  --color-cyan-500: #73c8ee;
+  --color-cyan-600: #7bb4d1;
+}
+
+[data-advis-quiet='true'] :where(button, input:not([type='hidden']), select, textarea, summary) {
+  color: #f4f7fb;
+  background-color: #101a2a;
+  border: 1px solid #7d92a9;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+[data-advis-quiet='true'] :where(button, summary):hover:not(:disabled),
+[data-advis-quiet='true'] :where(button, summary)[aria-pressed='true'],
+[data-advis-quiet='true'] :where(button, summary)[aria-expanded='true'] {
+  background-color: #253d54;
+  border-color: #b2d9f2;
+}
+
+[data-advis-quiet='true'] :where(button, input, select, textarea):disabled {
+  color: #bbc7d7;
+  opacity: 0.75;
+}
+
+[data-advis-quiet='true'] :where(input, textarea)::placeholder {
+  color: #bcc9db;
+}
+
+[data-advis-quiet='true'] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #ffdb72;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #080c14;
+}
+
+@media (forced-colors: active) {
+  [data-advis-quiet='true'] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* Keep keyboard focus visible in either console layout. */
+[data-advis-quiet='false'] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  [data-advis-quiet='false'] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
+}

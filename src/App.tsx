@@ -16,13 +16,15 @@ import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderPr
 import { Background } from './Background';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { useVoicePlayback } from './assistant/useVoicePlayback';
-import { readVoicePreferences } from './assistant/voiceModel';
+import { pronunciationPreviewText, readVoicePreferences, recognitionLocale } from './assistant/voiceModel';
+import { useConsoleAccessibility } from './assistant/consoleAccessibility';
+import './assistant/consoleAccessibility.css';
 import { playStateTransitionSound } from './audioEffects';
 import { ViewModal } from './ViewModal';
 import { DeviceNetwork } from './DeviceNetwork';
 import { MobileNav } from './MobileNav';
 import { Fingerprint, Lock } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
 import { useHandTracking, HandTrackingData } from './useHandTracking';
 import { MediaPipeAdapter } from './MediaPipeAdapter';
 import { GestureProvider, GestureFrameUpdater, useGestureEngine } from './GestureContext';
@@ -30,11 +32,11 @@ import { SpatialObjectEngine, SpatialMode } from './SpatialObjectEngine';
 import { SPATIAL_LIBRARY } from './SpatialLibrary';
 import { EngineeringHUD } from './EngineeringHUD';
 
-function CameraRig({ isSpatial }: { isSpatial?: boolean }) {
+function CameraRig({ isSpatial, reducedMotion }: { isSpatial?: boolean; reducedMotion?: boolean }) {
   const gestureState = useGestureEngine();
 
   useFrame((state) => {
-    const lerpSpeed = isSpatial ? 0.35 : 0.05;
+    const lerpSpeed = reducedMotion ? 1 : isSpatial ? 0.35 : 0.05;
     state.camera.position.x += (gestureState.cameraTarget.x - state.camera.position.x) * lerpSpeed;
     state.camera.position.y += (gestureState.cameraTarget.y - state.camera.position.y) * lerpSpeed;
     state.camera.position.z += (gestureState.cameraTarget.z - state.camera.position.z) * lerpSpeed;
@@ -102,6 +104,8 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 
 export default function App() {
   const coreStatus = useCoreStatus();
+  const { quiet, setQuiet, reducedMotion } = useConsoleAccessibility();
+  const [networkOffline, setNetworkOffline] = useState(() => !navigator.onLine);
   const [missionOpen, setMissionOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [missionSection, setMissionSection] = useState<string | null>(null);
@@ -126,18 +130,44 @@ export default function App() {
   const [voicePrefs, setVoicePrefs] = useState(readVoicePreferences);
   const playback = useVoicePlayback();
   const inFlight = useRef(false);
-  const voice = useSpeechRecognition((turnState === 'ONLINE' || turnState === 'OFFLINE') && !playback.pending, voicePrefs.language,
+  const voice = useSpeechRecognition((turnState === 'ONLINE' || turnState === 'OFFLINE') && !playback.pending, recognitionLocale(voicePrefs),
     (text) => setDraft(prev => prev.trimEnd() ? prev.trimEnd() + ' ' + text : text));
   const systemState: SystemState = playback.speaking ? 'SPEAKING'
-    : voice.active && (voice.mode === 'manual' || voice.awake) ? 'LISTENING' : turnState;
+    : voice.active && (voice.mode === 'manual' || voice.awake) ? 'LISTENING'
+    : turnState === 'ONLINE' && networkOffline ? 'OFFLINE' : turnState;
+  const audioLevel = playback.wordActive ? 0.6 : playback.speaking ? 0.15 : 0;
+
+  useEffect(() => {
+    const sync = () => setNetworkOffline(!navigator.onLine);
+    window.addEventListener('offline', sync);
+    window.addEventListener('online', sync);
+    return () => {
+      window.removeEventListener('offline', sync);
+      window.removeEventListener('online', sync);
+    };
+  }, []);
+  useEffect(() => {
+    if (coreStatus === 'configured' && !networkOffline) {
+      setSystemState(state => state === 'OFFLINE' ? 'ONLINE' : state);
+    }
+  }, [coreStatus, networkOffline]);
+
+  useEffect(() => {
+    if (!playback.pending && voice.mode === 'off') return;
+    const interrupt = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      playback.stop();
+      voice.stop();
+    };
+    window.addEventListener('keydown', interrupt);
+    return () => window.removeEventListener('keydown', interrupt);
+  }, [playback.pending, voice.mode]);
 
   useEffect(() => {
     try { localStorage.setItem('advis.voice.v1', JSON.stringify(voicePrefs)); } catch { /* session-only */ }
   }, [voicePrefs]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [audioLevel, setAudioLevel] = useState(0);
-  const [bass, setBass] = useState(0);
-  const [treble, setTreble] = useState(0);
   const [hologramIntensity, setHologramIntensity] = useState(1);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [themeColor, setThemeColor] = useState('#22d3ee');
@@ -148,9 +178,9 @@ export default function App() {
   }, [themeColor]);
 
   useEffect(() => {
-    if (soundEnabled) playStateTransitionSound(systemState);
-    else playback.stop();
-  }, [systemState, soundEnabled]);
+    if (soundEnabled && !quiet) playStateTransitionSound(systemState);
+    if (!soundEnabled) playback.stop();
+  }, [systemState, soundEnabled, quiet]);
 
   const [currentView, setCurrentView] = useState<string>('home');
   const [currentConversationId, setCurrentConversationId] = useState<string>('');
@@ -287,12 +317,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (reducedMotion) return;
     const handleMouseMove = (e: MouseEvent) => {
       if (containerRef.current) { containerRef.current.style.setProperty('--mouse-x', `${e.clientX}px`); containerRef.current.style.setProperty('--mouse-y', `${e.clientY}px`); }
     };
     window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
+  }, [reducedMotion]);
 
 
   useEffect(() => {
@@ -306,58 +337,6 @@ export default function App() {
     window.addEventListener('advis-swipe', handleSwipe);
     return () => window.removeEventListener('advis-swipe', handleSwipe);
   }, []);
-
-  useEffect(() => {
-    let reqFrame: number;
-    let time = 0;
-    let targetLevel = 0;
-    let currentLevel = 0;
-
-    if (systemState === 'SPEAKING') {
-      const updateSimulatedAudio = () => {
-        time += 0.15;
-        
-        // Generate a jagged wavy level for visual flair, like a real voice waveform
-        const noise = Math.random() * 0.8 + 0.2;
-        // Combine multiple sine waves with different frequencies
-        let wave = Math.sin(time) * 0.5 + Math.sin(time * 2.5) * 0.3 + Math.sin(time * 5) * 0.2;
-        wave = Math.abs(wave); // Make it mostly positive spikes
-        
-        // Realistic speech pauses (groups of words)
-        const isPause = Math.sin(time * 0.5) > 0.8 || Math.random() > 0.95; 
-        
-        targetLevel = isPause ? 0 : wave * noise;
-        
-        // Smoothly interpolate current level towards target level
-        currentLevel += (targetLevel - currentLevel) * 0.3;
-
-        setAudioLevel(currentLevel);
-
-        if (isPause) {
-          setBass(0);
-          setTreble(0);
-        } else {
-          // Bass has slower cycles, treble has higher frequency and jitter
-          const simBass = (Math.sin(time * 0.8) * 0.4 + 0.6) * currentLevel;
-          const simTreble = (Math.sin(time * 3.5) * 0.3 + 0.5 + Math.random() * 0.3) * currentLevel;
-          setBass(simBass);
-          setTreble(simTreble);
-        }
-
-        reqFrame = requestAnimationFrame(updateSimulatedAudio);
-      };
-      updateSimulatedAudio();
-    }
-
-    return () => {
-      if (reqFrame) cancelAnimationFrame(reqFrame);
-      if (systemState !== 'LISTENING') {
-        setAudioLevel(0);
-        setBass(0);
-        setTreble(0);
-      }
-    };
-  }, [systemState]);
 
   useEffect(() => {
     // Generate or retrieve device ID
@@ -740,16 +719,16 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
+    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
       <GestureProvider handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession}>
-        <div ref={containerRef} className="relative w-screen h-screen overflow-hidden bg-black text-white font-sans selection:bg-cyan-500/30">
-        <div 
+        <div ref={containerRef} data-advis-quiet={quiet} data-advis-reduced={reducedMotion} className="relative w-screen h-screen overflow-hidden bg-black text-white font-sans selection:bg-cyan-500/30">
+        {!reducedMotion && <div
           className="pointer-events-none absolute inset-0 z-0 opacity-30 transition-opacity duration-300"
           style={{
             background: `radial-gradient(600px circle at var(--mouse-x, 0px) var(--mouse-y, 0px), color-mix(in srgb, var(--primary) 10%, transparent), transparent 40%)`
           }}
-        />
-        
-        <Background systemState={systemState} themeColor={themeColor} />
+        />}
+        {!quiet && <Background systemState={systemState} themeColor={themeColor} reducedMotion={reducedMotion} />}
         
         
         {/* Learn Engine Layer */}
@@ -766,8 +745,8 @@ export default function App() {
         {/* MediaPipe CV Tracking Adapter */}
         <MediaPipeAdapter enabled={cvEnabled} />
 
-        {/* 3D Canvas Layer */}
-        <div className="absolute inset-0 z-0 pointer-events-none">
+        {/* Keep user-opened visualizations available in quiet mode. */}
+        {(!quiet || currentSpatialObject || activeLearningSession) && <div className="absolute inset-0 z-0 pointer-events-none">
           <Canvas
             camera={{ position: [0, 0, 15], fov: 45 }}
             eventSource={containerRef as any}
@@ -778,15 +757,19 @@ export default function App() {
             <pointLight position={[-10, -10, -10]} intensity={1} color="#67e8f9" />
             <pointLight position={[0, 5, -5]} intensity={1.5} color="#0ea5e9" />
             <GestureFrameUpdater handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession} />
-            <CameraRig isSpatial={!!currentSpatialObject || !!activeLearningSession} />
-            <HologramCore systemState={systemState} audioLevel={audioLevel} bass={bass} treble={treble} hologramIntensity={hologramIntensity} themeColor="#0088ff" isSpatial={!!currentSpatialObject || !!activeLearningSession} />
+            <CameraRig isSpatial={!!currentSpatialObject || !!activeLearningSession} reducedMotion={reducedMotion} />
+            {!quiet && <HologramCore systemState={systemState} audioLevel={audioLevel} bass={0} treble={0}
+              reducedMotion={reducedMotion} hologramIntensity={hologramIntensity} themeColor="#0088ff"
+              isSpatial={!!currentSpatialObject || !!activeLearningSession} />}
           
             <React.Suspense fallback={null}>
               {activeLearningSession && activeLearningSession.steps && activeLearningSession.steps[activeLearningSession.currentStepIndex] && (
                  <ChemistryVisuals visualStateId={activeLearningSession.steps[activeLearningSession.currentStepIndex].visualStateId} />
               )}
               
-              <SpatialObjectEngine 
+              <SpatialObjectEngine
+                reducedMotion={reducedMotion}
+                onNarrate={text => { if (soundEnabled && !inFlight.current) playback.play(text, voicePrefs, speechRate); }}
                 currentSpatialObject={currentSpatialObject}
                 selectedComponentId={selectedComponentId}
                 hoveredComponentId={hoveredComponentId}
@@ -810,7 +793,7 @@ export default function App() {
               />
             </React.Suspense>
             
-            <EffectComposer>
+            {!reducedMotion && <EffectComposer>
               <Bloom 
                 luminanceThreshold={0.5} 
                 mipmapBlur 
@@ -823,9 +806,9 @@ export default function App() {
                 modulationOffset={0}
               />
               <Noise opacity={0.012} />
-            </EffectComposer>
+            </EffectComposer>}
           </Canvas>
-      </div>
+      </div>}
 
       {/* UI Layer */}
       <div className="absolute inset-0 z-10 flex flex-col pointer-events-none transition-opacity duration-1000 opacity-100">
@@ -838,19 +821,19 @@ export default function App() {
           </div>
           
           <div className="flex-1 flex justify-center lg:justify-between relative">
-            <div className={`hidden xl:block transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
+            <div className={`hidden ${quiet ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
               <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
             <div className={`w-full max-w-[450px] flex flex-col h-full pt-16 lg:pt-0 pb-[140px] md:pb-[120px] transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-16 opacity-0 scale-95 pointer-events-none' : 'transform translate-y-0 opacity-100 scale-100 pointer-events-auto'}`}>
-              <ChatPanel messages={messages} systemState={systemState} audioLevel={audioLevel} />
+              <ChatPanel messages={messages} systemState={systemState} reducedMotion={reducedMotion} />
             </div>
-            <div className={`hidden xl:block transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
+            <div className={`hidden ${quiet ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
               <SystemPanels side="right" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
           </div>
         </div>
         
-        <div className={`absolute bottom-0 left-0 right-0 transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-full opacity-0 pointer-events-none' : 'transform translate-y-0 opacity-100 pointer-events-auto'}`}>
+        <div inert={!!(currentSpatialObject || activeLearningSession)} className={`absolute bottom-0 left-0 right-0 transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-full opacity-0 pointer-events-none' : 'transform translate-y-0 opacity-100 pointer-events-auto'}`}>
           <InputArea 
             onSend={handleSendMessage} 
             systemState={systemState}
@@ -865,7 +848,11 @@ export default function App() {
             onStopSpeech={playback.stop}
             speechPending={playback.pending}
             setView={setCurrentView}
-            audioLevel={audioLevel}
+            speechError={playback.error}
+            quiet={quiet}
+            onToggleQuiet={() => setQuiet(!quiet)}
+            canPreviewSpeech={soundEnabled && playback.supported}
+            onPreviewSpeech={() => { voice.stop(); playback.play(pronunciationPreviewText(voicePrefs), voicePrefs, speechRate); }}
             handTracking={handTracking}
           />
         </div>
@@ -1127,8 +1114,8 @@ export default function App() {
         <div className="fixed inset-0 z-[100] bg-red-950/90 flex flex-col items-center justify-center pointer-events-auto overflow-hidden">
           <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-20 mix-blend-overlay"></div>
           <motion.div 
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={{ repeat: Infinity, duration: 2 }}
+            animate={{ opacity: reducedMotion ? 1 : [0.5, 1, 0.5] }}
+            transition={reducedMotion ? { duration: 0 } : { repeat: Infinity, duration: 2 }}
             className="absolute inset-0 border-[20px] border-red-600/50 box-border pointer-events-none"
           />
           <motion.div 
@@ -1250,6 +1237,7 @@ export default function App() {
       )}
     </div>
     </GestureProvider>
+    </MotionConfig>
     </AppErrorBoundary>
   );
 }

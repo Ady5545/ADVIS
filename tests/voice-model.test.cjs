@@ -37,3 +37,37 @@ test('preferences default safely and ignore any persisted wake flag', () => {
   assert.deepEqual(restored, { language: 'hi-IN', length: 'normal', pronunciations: '' });
   assert.deepEqual(voice({ getItem: () => '{' }).readVoicePreferences(), voice().defaultVoicePreferences);
 });
+
+test('spoken input locale is independent, defaults safely, and does not change old preference shape', () => {
+  const { recognitionLocale, readVoicePreferences } = voice({
+    getItem: () => '{"language":"mixed","length":"detailed","pronunciations":"ADVIS=Ad-viss","recognitionLanguage":"en-IN"}'
+  });
+  assert.equal(recognitionLocale(readVoicePreferences()), 'en-IN');
+  assert.equal(recognitionLocale({ language: 'mixed' }), 'hi-IN');
+  assert.equal(recognitionLocale({ language: 'en-IN', recognitionLanguage: 'hi-IN' }), 'hi-IN');
+  assert.equal(recognitionLocale({ language: 'hi-IN', recognitionLanguage: '<invalid>' }), 'hi-IN');
+  const malformed = voice({ getItem: () => '{"language":{},"length":42,"pronunciations":null,"recognitionLanguage":"mixed"}' });
+  assert.deepEqual(malformed.readVoicePreferences(), malformed.defaultVoicePreferences);
+  const blocked = voice({ getItem: () => { throw new Error('blocked'); } });
+  assert.deepEqual(blocked.readVoicePreferences(), blocked.defaultVoicePreferences);
+});
+
+test('mixed playback handles adjacent scripts without dropping punctuation or whitespace', () => {
+  const { speechSegments, defaultVoicePreferences } = voice();
+  assert.deepEqual(speechSegments('“नमस्ते,ADVIS!” फिर café (2026).', { ...defaultVoicePreferences, language: 'mixed' }), [
+    { text: '“नमस्ते,', lang: 'hi-IN' }, { text: 'ADVIS!” ', lang: 'en-IN' },
+    { text: 'फिर ', lang: 'hi-IN' }, { text: 'café (2026).', lang: 'en-IN' }
+  ]);
+});
+
+test('pronunciation preview uses the first three valid, distinct original terms', () => {
+  const { pronunciationPreviewText, speechSegments, defaultVoicePreferences } = voice();
+  const prefs = {
+    ...defaultVoicePreferences,
+    pronunciations: 'invalid\r\nADVIS=Ad-viss\r\nCaption=\nC#=C sharp\n adviS = Add-vis\nनाम=नाम्\nSkip=other=more\nLater=Later on'
+  };
+  assert.equal(pronunciationPreviewText(prefs), 'ADVIS, C#, नाम');
+  assert.equal(speechSegments(pronunciationPreviewText(prefs), prefs)[0].text, 'Add-vis, C sharp, नाम्');
+  assert.equal(speechSegments('## **C#** and advisory: _ADVIS_.', prefs)[0].text, 'C sharp and advisory: Add-vis.');
+  assert.equal(pronunciationPreviewText({ pronunciations: 'Skip=other=more\n=no term' }), '');
+});

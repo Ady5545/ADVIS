@@ -12,29 +12,45 @@ export const coreStatusText: Record<CoreStatus, string> = {
 export function useCoreStatus(): CoreStatus {
   const [status, setStatus] = useState<CoreStatus>('checking');
   useEffect(() => {
-    const controller = new AbortController();
+    let controller: AbortController | undefined;
+    let timeout: number | undefined;
     let active = true;
-    const timer = window.setTimeout(() => controller.abort(), 5000);
+    const replace = () => {
+      window.clearTimeout(timeout);
+      controller?.abort();
+    };
     async function check() {
+      replace();
+      const request = new AbortController();
+      controller = request;
+      timeout = window.setTimeout(() => request.abort(), 5000);
       try {
-        const res = await fetch('/api/core-status', { signal: controller.signal });
+        const res = await fetch('/api/core-status', { signal: request.signal, cache: 'no-store' });
         if (!res.ok) throw new Error('Core unavailable');
         const data = await res.json();
         if (data.service !== 'advis-core' || !['configured', 'not_configured'].includes(data.intelligence)) {
           throw new Error('Unknown Core response');
         }
-        if (active) setStatus(data.intelligence);
+        if (active && controller === request) setStatus(data.intelligence);
       } catch {
-        if (active) setStatus('unreachable');
+        if (active && controller === request) setStatus('unreachable');
       } finally {
-        window.clearTimeout(timer);
+        if (controller === request) window.clearTimeout(timeout);
       }
     }
+    function lostNetwork() {
+      replace();
+      controller = undefined;
+      setStatus('unreachable');
+    }
     void check();
+    window.addEventListener('online', check);
+    window.addEventListener('offline', lostNetwork);
     return () => {
       active = false;
-      window.clearTimeout(timer);
-      controller.abort();
+      replace();
+      window.removeEventListener('online', check);
+      window.removeEventListener('offline', lostNetwork);
     };
   }, []);
   return status;

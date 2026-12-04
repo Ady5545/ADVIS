@@ -1,14 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Command, Mic, Send, Paperclip, Settings, Square, X } from 'lucide-react';
 import { SystemState } from './App';
-import { AudioSpectrumBar } from './AudioSpectrumBar';
 import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 import { HandTrackingData } from './useHandTracking';
 import type { useSpeechRecognition } from './useSpeechRecognition';
-import type { AnswerLength, VoiceLanguage, VoicePreferences } from './assistant/voiceModel';
+import { pronunciationPreviewText, recognitionLocale, type AnswerLength, type VoiceLanguage, type VoicePreferences } from './assistant/voiceModel';
 
-export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, setView, audioLevel = 0, handTracking }: {
+export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, speechError, quiet, onToggleQuiet, canPreviewSpeech, onPreviewSpeech, setView, handTracking }: {
   onSend: (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null) => void, 
   systemState: SystemState,
   coreStatus: CoreStatus,
@@ -21,8 +20,12 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
   setVoicePrefs: (prefs: VoicePreferences) => void,
   onStopSpeech: () => void,
   speechPending: boolean,
+  speechError: string,
+  quiet: boolean,
+  onToggleQuiet: () => void,
+  canPreviewSpeech: boolean,
+  onPreviewSpeech: () => void,
   setView: (v: string) => void,
-  audioLevel?: number,
   handTracking?: HandTrackingData
 }) {
   const [attachedFile, setAttachedFile] = useState<{name: string, content: string, isImage?: boolean, mimeType?: string} | null>(null);
@@ -33,7 +36,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
     function focusCommand(e: KeyboardEvent) {
       if (e.key !== '/' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof Element && e.target.closest('input, textarea, select, button, a, [contenteditable]')) return;
-      if (textInputRef.current?.disabled) return;
+      if (textInputRef.current?.disabled || textInputRef.current?.closest('[inert]') || document.querySelector('dialog[open]')) return;
       e.preventDefault();
       textInputRef.current?.focus();
     }
@@ -92,7 +95,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
         <div className="self-start flex items-center gap-2 bg-cyan-950/60 border border-cyan-500/50 rounded-lg px-3 py-1 text-xs font-mono text-cyan-300">
           <Paperclip size={12} />
           <span>{attachedFile.name}</span>
-          <button onClick={() => setAttachedFile(null)} className="hover:text-red-400 ml-2">
+          <button type="button" aria-label="Remove attachment" onClick={() => setAttachedFile(null)} className="hover:text-red-400 ml-2">
             <X size={14} />
           </button>
         </div>
@@ -151,7 +154,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             </button>
           </div>
 
-          {speechPending && <button type="button" aria-label="Stop speech" onClick={onStopSpeech} className="rounded-lg p-3 text-cyan-100 hover:bg-cyan-500/20 focus-visible:outline">
+          {speechPending && <button type="button" aria-label="Stop speech" aria-keyshortcuts="Escape" title="Stop speech (Escape)" onClick={onStopSpeech} className="rounded-lg p-3 text-cyan-100 hover:bg-cyan-500/20 focus-visible:outline">
             <Square size={18} />
           </button>}
           <button
@@ -168,6 +171,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
       </div>
       
       {voice.error && <p role="alert" className="px-2 text-xs text-amber-200">{voice.error}</p>}
+      {speechError && <p role="status" className="px-2 text-xs text-amber-200">{speechError}</p>}
       <div className="flex flex-wrap items-center gap-2 px-2 text-xs text-cyan-100">
         <button type="button" aria-pressed={voice.mode === 'wake'} disabled={busy && voice.mode !== 'wake'}
           title="Foreground only. Your browser may process audio online. ADVIS prepares a draft and never sends it automatically."
@@ -175,13 +179,27 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
           onClick={() => { onStopSpeech(); voice.select('wake'); }}>
           Wake word: {voice.mode === 'wake' ? 'On' : 'Off'}
         </button>
-        {voice.mode === 'wake' && <span role="status">{voice.active ? 'Mic active: say “Hey ADVIS”' : 'Wake mic paused or starting'}</span>}
-        <details className="relative">
+        {!voice.supported && !voice.error && <span className="text-amber-100">Dictation unavailable in this browser.</span>}
+        {voice.mode !== 'off' && voice.status !== 'listening' && <span role="status">{
+          voice.status === 'armed' ? 'Mic active: say “Hey ADVIS”'
+            : voice.status === 'awaiting-command' ? 'Mic active: say your draft'
+            : voice.status === 'starting' ? 'Starting microphone…' : voice.status === 'paused' ? 'Microphone paused' : ''
+        }</span>}
+        <details>
           <summary className="cursor-pointer rounded px-2 py-1 focus-visible:outline">Voice settings</summary>
-          <div className="absolute bottom-full left-0 z-20 mb-2 grid w-52 gap-2 rounded-lg border border-cyan-400/50 bg-slate-950 p-3 shadow-lg">
-            <label>Language<select aria-label="Language" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.language}
+          <div className="absolute bottom-full left-2 z-20 mb-2 grid max-h-[55dvh] w-[min(16rem,85vw)] gap-2 overflow-auto rounded-lg border border-cyan-400/50 bg-slate-950 p-3 shadow-lg">
+            <label>Reply language<select aria-label="Language" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.language}
                onChange={e => { voice.stop(); onStopSpeech(); setVoicePrefs({ ...voicePrefs, language: e.target.value as VoiceLanguage }); }}>
               <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="mixed">English + हिन्दी</option>
+            </select></label>
+            <label>Dictation language<select aria-label="Dictation language" className="mt-1 w-full rounded bg-slate-900 p-1"
+              value={voicePrefs.recognitionLanguage ?? 'auto'} onChange={e => {
+                voice.stop();
+                const value = e.target.value;
+                setVoicePrefs({ ...voicePrefs, recognitionLanguage: value === 'en-IN' || value === 'hi-IN' ? value : undefined });
+              }}>
+              <option value="auto">Match reply ({recognitionLocale(voicePrefs)})</option>
+              <option value="en-IN">English (India)</option><option value="hi-IN">हिन्दी (भारत)</option>
             </select></label>
             <label>Answer length<select aria-label="Answer length" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.length}
                onChange={e => setVoicePrefs({ ...voicePrefs, length: e.target.value as AnswerLength })}>
@@ -189,16 +207,24 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             </select></label>
             <label>Pronunciations<textarea aria-label="Pronunciations" rows={2} maxLength={1500} placeholder="ADVIS=Ad-viss" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.pronunciations}
               onChange={e => setVoicePrefs({ ...voicePrefs, pronunciations: e.target.value })} /></label>
-            <p className="text-cyan-200/80">One term=spoken form per line. Dictation adds to your draft; it never sends. Your browser may process microphone audio online.</p>
+            <button type="button" disabled={!canPreviewSpeech || !pronunciationPreviewText(voicePrefs) || busy}
+              className="rounded border border-cyan-400/40 px-2 py-1 text-left disabled:opacity-50" onClick={onPreviewSpeech}>
+              Preview pronunciation
+            </button>
+            <p className="text-cyan-200/80">One term=spoken form per line. Dictation uses one browser locale, may process audio online, and never sends your draft.</p>
           </div>
         </details>
+        <button type="button" aria-pressed={quiet} aria-label="Quiet layout" onClick={onToggleQuiet}
+          className="rounded border border-cyan-400/40 px-2 py-1 hover:bg-cyan-500/20 focus-visible:outline">
+          Quiet layout: {quiet ? 'On' : 'Off'}
+        </button>
       </div>
-      <AudioSpectrumBar audioLevel={audioLevel} systemState={systemState} />
             <div className="flex justify-between items-center mt-2 px-2">
         <div className="flex min-w-0 flex-wrap gap-2 text-[10px] font-mono tracking-wider items-center sm:gap-4">
           <span role="status" className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
           <div role="status" className="flex items-center gap-2 border border-cyan-500/30 px-2 py-1 rounded bg-black/40">
-             {systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">IDLE</span></>}
+             {speechPending && systemState !== 'SPEAKING' && <span className="text-cyan-100">STARTING SPEECH…</span>}
+             {!speechPending && systemState === 'ONLINE' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-500/50 animate-pulse"></div><span className="text-cyan-500/70">IDLE</span></>}
              {systemState === 'LISTENING' && <><div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(0,255,255,0.8)] animate-pulse"></div><span className="text-cyan-400 font-bold">LISTENING...</span></>}
              {systemState === 'THINKING' && <><div className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-bounce"></div><span className="text-orange-400">THINKING...</span></>}
              {systemState === 'SEARCHING' && <><div className="w-1.5 h-1.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.8)] animate-pulse"></div><span className="text-blue-400 font-bold">SEARCHING...</span></>}
@@ -230,7 +256,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
             Command Center
           </button>
         <button type="button" onClick={onOpenPalette} aria-label="Open command palette"
-          title="Command palette (Ctrl or ⌘ + K)" className="grid min-h-9 min-w-8 place-items-center rounded text-cyan-300 hover:bg-cyan-500/10 focus-visible:outline">
+          aria-keyshortcuts="Control+k Meta+k" title="Command palette (Ctrl or ⌘ + K)" className="grid min-h-9 min-w-8 place-items-center rounded text-cyan-300 hover:bg-cyan-500/10 focus-visible:outline">
           <Command size={16} aria-hidden="true" />
         </button>
         <button

@@ -1,7 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { SystemState } from './App';
 
-export function Background({ systemState, themeColor = '#22d3ee' }: { systemState: SystemState, themeColor?: string }) {
+export function Background({ systemState, themeColor = '#22d3ee', reducedMotion = false }: {
+  systemState: SystemState;
+  themeColor?: string;
+  reducedMotion?: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -10,15 +14,8 @@ export function Background({ systemState, themeColor = '#22d3ee' }: { systemStat
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationId: number;
+    let animationId: number | undefined;
     let time = 0;
-
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    window.addEventListener('resize', resize);
-    resize();
 
     const drawHexagon = (x: number, y: number, r: number) => {
       ctx.beginPath();
@@ -34,12 +31,15 @@ export function Background({ systemState, themeColor = '#22d3ee' }: { systemStat
     };
 
     const draw = () => {
-      time += 0.002;
+      if (!reducedMotion) time += 0.002;
       ctx.fillStyle = 'rgba(2, 6, 15, 1)'; // Deep dark laboratory base
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       // Draw advanced hex grid background
-      ctx.strokeStyle = systemState === 'ERROR' ? 'rgba(255,0,0,0.03)' : `color-mix(in srgb, ${themeColor} 3%, transparent)`;
+      ctx.strokeStyle = '#22d3ee';
+      ctx.strokeStyle = systemState === 'ERROR' ? '#ff5858'
+        : systemState === 'OFFLINE' ? '#315b88' : themeColor;
+      ctx.globalAlpha = 0.03;
       ctx.lineWidth = 1;
       
       const hexRadius = 40;
@@ -56,7 +56,7 @@ export function Background({ systemState, themeColor = '#22d3ee' }: { systemStat
       }
 
       // Floating data streams (vertical lines)
-      ctx.strokeStyle = systemState === 'ERROR' ? 'rgba(255,0,0,0.1)' : `color-mix(in srgb, ${themeColor} 10%, transparent)`;
+      ctx.globalAlpha = 0.1;
       for (let i = 0; i < 5; i++) {
         const x = (Math.sin(time * 0.5 + i * 2) * 0.5 + 0.5) * canvas.width;
         ctx.beginPath();
@@ -65,6 +65,7 @@ export function Background({ systemState, themeColor = '#22d3ee' }: { systemStat
         ctx.stroke();
       }
 
+      ctx.globalAlpha = 1;
       // Vignette
       const gradient = ctx.createRadialGradient(
         canvas.width / 2, canvas.height / 2, canvas.height * 0.1,
@@ -75,19 +76,30 @@ export function Background({ systemState, themeColor = '#22d3ee' }: { systemStat
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      animationId = requestAnimationFrame(draw);
     };
 
-    draw();
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      draw();
+    };
+    const animate = () => {
+      draw();
+      animationId = requestAnimationFrame(animate);
+    };
+    window.addEventListener('resize', resize);
+    resize();
+    if (!reducedMotion) animationId = requestAnimationFrame(animate);
 
     return () => {
       window.removeEventListener('resize', resize);
-      cancelAnimationFrame(animationId);
+      if (animationId !== undefined) cancelAnimationFrame(animationId);
     };
-  }, [systemState]);
+  }, [systemState, themeColor, reducedMotion]);
 
   return (
     <canvas 
+      aria-hidden="true"
       ref={canvasRef} 
       className="absolute inset-0 pointer-events-none"
     />

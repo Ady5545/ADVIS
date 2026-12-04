@@ -19,19 +19,19 @@ The plan is split into **7 batches of 13 items**: all **87 requested features** 
 
 | Item | Feature | Status | Current scope or next check |
 | --- | --- | --- | --- |
-| V1 | Interrupt speech | Partial | Stop and retake a turn work in browser fixtures; verify real audio. |
-| V2 | Voice states | Partial | Web states exist; verify real audio, network and device transitions. |
-| V3 | Opt-in wake word | Partial | Foreground browser dictation creates a draft; no unattended or hands-free submission. |
+| V1 | Interrupt speech | Partial | Stop button, Escape and dictation interrupt browser speech, including model narration. Chromium event fixtures pass; real audio still needs checking. |
+| V2 | Voice states | Partial | States use microphone, speech and network events, with text fallback. Browser event tests pass; verify device audio. |
+| V3 | Opt-in wake word | Partial | Opt-in foreground wake capture stages a reviewable draft and releases the mic on visibility loss; no automatic send. |
 | V4 | Text fallback | Built | Denied or unsupported mic preserves the browser draft and attachment. |
-| V5 | English, Hindi and mixed voice | Partial | Script-aware playback exists; test real voices and automatic language switching. |
-| V6 | Answer length | Partial | Web options reach the model request; verify configured model output. |
-| V7 | Pronunciation settings | Partial | Browser-local mappings work with test playback; verify actual pronunciations. |
+| V5 | English, Hindi and mixed voice | Partial | Script-aware English/Hindi playback; separate input locale. Code-switch recognition depends on the browser; verify real voices. |
+| V6 | Answer length | Partial | Short, normal and detailed are exercised through the generation adapter with a fake model. Verify live model results when configured. |
+| V7 | Pronunciation settings | Partial | Browser-local aliases have a preview; browser voice events were tested, not actual pronunciations. |
 | 81 | Command palette | Built | Searchable navigation-only web palette. |
-| 83 | Core orb feedback | Partial | Basic voice and request states are wired; remove or label decorative samples. |
+| 83 | Core orb feedback | Built | Uses real conversation states and native synthesis events; the simulated waveform is gone. |
 | 85 | Pinned commands | Built | Pins persist in the browser palette. |
-| 86 | Quiet layout | Planned | Build high-contrast, low-distraction mode. |
-| 88 | Keyboard-first controls | Partial | Composer and palette work by keyboard; audit the remaining surfaces. |
-| 89 | Reduced motion | Planned | Apply and verify reduced-motion behavior across the full UI. |
+| 86 | Quiet layout | Built | Persistent high-contrast console removes ambient visuals and keeps practical controls. |
+| 88 | Keyboard-first controls | Partial | Composer, palette, speech stop and existing spatial shortcuts are keyboard-accessible; verify deeper tools on target devices. |
+| 89 | Reduced motion | Built | System preference applies live; quiet mode also reduces motion. Ambient visuals become static, user-selected demos remain available. |
 
 **Exit gate:** A new voice and text turn works in supported browsers with no account, real microphone/playback confirmation, and keyboard/reduced-motion checks; unsupported behavior stays labeled.
 
@@ -284,3 +284,10 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 - **#13–14 (local, on demand):** Open Daily Briefing in Command Center or enter `/daily-brief`. Brief Me reads due and upcoming browser reminders and decision revisit dates. Wrap Up Today also shows one-off reminders marked done, items to carry forward and tomorrow’s plans. The snapshot shows when it was collected and which local source was unavailable, if any. Calendar, task integration, automatic morning/night runs and audible delivery remain open.
 - **#39:** Save HTTP(S) links with titles and notes in browser-local project collections. Filtering does not query the internet or send the URL for indexing. Project labels organize saved sources; they are not access-control or tenant boundaries.
 - **#46 (formatting slice):** Paste text deliberately, preview local spacing and list cleanup, then copy the result or put it in the composer without sending. The tool does not auto-read the clipboard, retain the text after the app is closed, or summarize/translate yet.
+
+## Batch 1 verification record
+
+- Quiet Layout is browser-local and keeps Command Center, the composer, and explicitly opened visualizations available. OS reduced-motion changes take effect live. Demo-specific motion can still be deliberately opened.
+- Speech interruption works from the stop control, Escape outside dialogs, or starting dictation. Replies are available in full as text without a fake typing or audio animation. Wake mode stays off until explicitly armed and never sends a draft automatically.
+- Mixed reply audio chooses English/Hindi speech segments; the recorder uses a separately selectable single browser locale. Preview pronunciation uses the selected reply voices. Voice availability, exact pronunciation and recognition accuracy depend on the actual browser and device.
+- Chromium was exercised with simulated microphone and playback events; provider-request checks used a fake model. Physical microphone/audio output and a configured live model remain the final verification gates.

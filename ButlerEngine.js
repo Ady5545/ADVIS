@@ -434,7 +434,7 @@ ${contextSummary}
       ? 'Prefer one or two concise sentences when enough to answer.'
       : replyPreferences?.length === 'detailed'
         ? 'Give a detailed, structured answer where helpful.'
-        : '';
+        : replyPreferences?.length === 'normal' ? 'Use a moderate level of detail suited to the question.' : '';
     const languageInstruction = replyPreferences?.language === 'hi-IN'
       ? 'Use Hindi in Devanagari, keeping names and technical terms as needed.'
       : replyPreferences?.language === 'mixed'
