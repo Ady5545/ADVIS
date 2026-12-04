@@ -79,8 +79,8 @@ The plan is split into **7 batches of 13 items**: all **87 requested features** 
 
 | Item | Feature | Status | Current scope or next check |
 | --- | --- | --- | --- |
-| 31 | Source-backed answers | Planned | Attach dated supporting evidence to external claims. |
-| 32 | Project search | Planned | Index and search authorized project records only. |
+| 31 | Source-backed answers | Partial | Research Desk retrieves and links public Wikipedia evidence without a key; source-backed synthesis is not implemented. |
+| 32 | Project search | Partial | Paired owner search covers active, non-conflicting browser-local memory in the selected project only; files and conversation indexing remain planned. |
 | 33 | PDF question answering | Planned | Return page references and uncertainty where needed. |
 | 34 | Document diffs | Planned | Compare explicitly selected versions. |
 | 35 | Image understanding | Partial | Existing model upload path is not verified end to end for this feature. |

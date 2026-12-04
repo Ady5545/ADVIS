@@ -7,6 +7,7 @@ import { SchedulerInbox } from './SchedulerInbox';
 import { PromptTemplates } from './PromptTemplates';
 import { CalendarPreview } from './CalendarPreview';
 import { DailyBrief } from './DailyBrief';
+import { ResearchDesk } from './ResearchDesk';
 import { SourceCollections } from './SourceCollections';
 import { TextUtility } from './TextUtility';
 import { JarvisGuidePanel } from './JarvisGuidePanel';
@@ -25,12 +26,13 @@ const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { da
 const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
   ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
 
-export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, guideRequest, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, guideRequest, researchDraft, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
   reminderDraft: (ReminderProposal & { request: string }) | null;
   onUseDraft: (text: string) => void;
   section: string | null;
   guideRequest: { id: GuideId | null } | null;
+  researchDraft: { query: string } | null;
   ownerPaired: boolean;
   recallDraft: { wording: string } | null;
   pairingError?: string;
@@ -293,6 +295,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
           <div id="mission-jump-templates" tabIndex={-1}><PromptTemplates onUse={onUseDraft} /></div>
           <div id="mission-jump-decisions" tabIndex={-1}><DecisionJournal /></div>
           <TextUtility onUse={onUseDraft} />
+          <ResearchDesk open={open} draft={researchDraft} />
           <SourceCollections />
           <section id="mission-jump-briefing" tabIndex={-1} aria-labelledby="mission-traffic" className="rounded-xl border border-slate-700 p-4">
             <h3 id="mission-traffic" className="mb-2 flex items-center gap-2 text-base font-semibold"><Radio size={17} className="text-cyan-300" /> Admission Pitara</h3>

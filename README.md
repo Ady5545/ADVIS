@@ -30,6 +30,10 @@ Use **Calendar & Connections** to import a read-only `.ics` snapshot in the owne
 
 Keep one worker per data file; inbox data defaults to `.data/private-scheduler.json`, with an optional `ADVIS_PRIVATE_SCHEDULER_FILE` override. The inbox retains up to 200 items, retiring the oldest finished or cancelled receipts at capacity.
 
+## Research without a model key
+
+Open **Research Desk** in Command Center or enter `/research gyroscopes` to prepare a topic. Search sends the submitted topic to the selected public Wikipedia edition and returns linked excerpts. It is not a general web search or an AI-written answer, and ADVIS does not save the lookup. In the paired owner workspace, open a project under **Workspace memory → Find in this project** to look up active, non-conflicting browser-local entries. That search never contacts Wikipedia or a model. See the [Dot capability implementation plan](docs/DOT-CAPABILITY-IMPLEMENTATION-PLAN.md).
+
 ## Deploy the mobile Core endpoint
 
 A `render.yaml` Blueprint is included for a Node web service. Import this repository into Render and supply both secrets in the service's environment settings:

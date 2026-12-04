@@ -13,6 +13,7 @@ import { MemoryManager } from './MemoryManager';
 import { SystemPanels } from './SystemPanels';
 import { useCoreStatus } from './useCoreStatus';
 import { MissionCenter } from './assistant/MissionCenter';
+import { parseResearchIntent } from './assistant/researchDeskModel';
 import { parseLocalGuideIntent } from './assistant/jarvisGuideIntent';
 import type { GuideId } from './assistant/jarvisGuideModel';
 import { CommandPalette } from './assistant/CommandPalette';
@@ -114,10 +115,12 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   const [missionOpen, setMissionOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [missionSection, setMissionSection] = useState<string | null>(null);
+  const [researchDraft, setResearchDraft] = useState<{ query: string } | null>(null);
   const [guideRequest, setGuideRequest] = useState<{ id: GuideId | null } | null>(null);
   function closeMission() {
     setMissionOpen(false);
     setGuideRequest(null);
+    setResearchDraft(null);
   }
   function openMission(section: string | null = null) {
     setMissionSection(section);
@@ -423,6 +426,12 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     playback.stop();
     voice.stop();
     
+    const research = file ? null : parseResearchIntent(text);
+    if (research !== null) {
+      setResearchDraft({ query: research });
+      openMission('research');
+      return 'Review the topic in Research Desk, then choose Search Wikipedia.';
+    }
     const requestedGuide = file ? undefined : parseLocalGuideIntent(text);
     if (requestedGuide !== undefined) {
       setGuideRequest({ id: requestedGuide });
@@ -1119,6 +1128,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         reminderDraft={reminderDraft}
         section={missionSection}
         guideRequest={guideRequest}
+        researchDraft={researchDraft}
         ownerPaired={ownerWorkspace.paired}
         recallDraft={recallDraft}
         pairingError={ownerWorkspace.error}

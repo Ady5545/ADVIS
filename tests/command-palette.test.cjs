@@ -19,8 +19,9 @@ function storage(initial = null) {
 test('palette searches the fixed navigation catalog by label and keyword', () => {
   assert.deepEqual(searchCommands('pointer walkthrough', []).map(command => command.id), ['guide']);
   assert.deepEqual(COMMANDS.map(({ id }) => id).sort(),
-    ['briefing', 'calendar', 'center', 'daily', 'decisions', 'devices', 'guide', 'inbox', 'reminders', 'settings', 'templates', 'timers']);
+    ['briefing', 'calendar', 'center', 'daily', 'decisions', 'devices', 'guide', 'inbox', 'reminders', 'research', 'settings', 'templates', 'timers']);
   assert.deepEqual(searchCommands('  DECISION  journal ', []).map(({ id }) => id), ['decisions']);
+  assert.deepEqual(searchCommands('wikipedia lookup', []).map(({ id }) => id), ['research']);
   assert.deepEqual(searchCommands('import ics', []).map(({ id }) => id), ['calendar']);
   assert.deepEqual(searchCommands('activity timeline', []).map(({ id }) => id), ['inbox']);
   assert.deepEqual(searchCommands('stopwatch', []).map(({ id }) => id), ['timers']);
