@@ -59,3 +59,21 @@ Hovering over the main weather instrument on desktop opens a three-day outlook
 without taking keyboard focus or requesting location. Move into the outlook to
 keep it open, or dismiss it by moving away or pressing Escape. Click, touch,
 and keyboard activation still open the full weather details and location controls.
+
+### At a glance
+
+The oversized center wordmark is gone. The ADVIS wordmark stays in the top bar
+and the reactor keeps its state indicator. The open instrument rail below it
+groups Next Up, Activity Beacon, Project Orbit, Pitara Pulse, and Device
+Constellation, with a refresh action. On narrow screens, swipe across the rail;
+all instruments also work with the keyboard. The weather and clock are separate
+from the rail. **Show Flight Deck widgets** hides both groups.
+
+The instruments read existing local data and paired workspace summaries; they
+don't stage operations, grant device access, or simulate successful work.
+Pitara Pulse reflects the latest analytics snapshot imported in this tab via
+Command Center. It is not a live analytics connection.
+The import may also include an aggregate `inquiries` count and up to five
+`topPages` entries (for example, `{"path":"/schools","views":120}`) for the
+same window. Include only public paths, without query strings. Missing fields
+are not interpreted as zero; page views are distinct from visitors and sessions.

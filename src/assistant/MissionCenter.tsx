@@ -1,3 +1,4 @@
+import { publishPitaraSnapshot } from './deckProjectsPulseModel';
 import './missionMotion.css';
 import { WorkspaceMemory } from './WorkspaceMemory';
 import { useEffect, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -358,7 +359,9 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
               try {
                 if (file.size > 32000) throw new Error('This aggregate report must be smaller than 32 kB.');
                 stopSpeech();
-                setBrief(parseBriefing(await file.text()));
+                const next = parseBriefing(await file.text());
+                setBrief(next);
+                publishPitaraSnapshot(next);
                 setBriefError('');
               } catch (err) {
                 setBriefError((err instanceof Error ? err.message : 'The report could not be imported.') + (brief ? ' The previous report is still shown.' : ''));
@@ -371,6 +374,15 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
               <p className="text-slate-300">{date(brief.windowStart)} to {date(brief.windowEnd)}</p>
               <p className="text-slate-300">Observed {date(brief.observedAt)} · Imported snapshot{summary.stale ? ' · Stale' : ''}</p>
               {summary.comparison && <p className="mt-2">{summary.comparison}</p>}
+              {brief.inquiries !== undefined && <p className="mt-2">{brief.inquiries.toLocaleString()} {brief.inquiries === 1 ? 'inquiry' : 'inquiries'}</p>}
+              {!!brief.topPages?.length && <div className="mt-2">
+                <h4 className="font-semibold">Top pages by views</h4>
+                <ul aria-label="Top pages by views" className="grid gap-1">
+                  {brief.topPages.map(page => <li key={page.path} className="flex flex-wrap justify-between gap-2">
+                    <span className="break-all">{page.path}</span><span>{page.views.toLocaleString()} views</span>
+                  </li>)}
+                </ul>
+              </div>}
               {speechAvailable && <button type="button" className={control + ' mt-3'} onClick={() => speak('briefing', summary.spoken)}>
                 {speaking === 'briefing' ? 'Stop briefing' : 'Read briefing aloud'}
               </button>}

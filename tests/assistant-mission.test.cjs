@@ -47,3 +47,16 @@ test('spoken and typed shortcuts open only specific workspaces', () => {
   assert.equal(route('Control my laptop'), null);
   assert.equal(route('Show my devices and connect every one'), null);
 });
+
+test('Pitara snapshots accept optional aggregate inquiries and ranked public page views, never URL queries', () => {
+  const topPages = [{ path: '/', views: 2 }, { path: '/schools/', views: 8 }];
+  const parsed = parseBriefing(JSON.stringify({ ...report, inquiries: 0, topPages }), now);
+  assert.equal(parsed.inquiries, 0);
+  assert.deepEqual(parsed.topPages, [{ path: '/schools', views: 8 }, { path: '/', views: 2 }]);
+  assert.throws(() => parseBriefing(JSON.stringify({ ...report, inquiries: -1 }), now), /inquiries/i);
+  for (const path of ['/schools?q=private', '//somewhere.com', '/schools#token', '/schools/../admin']) {
+    assert.throws(() => parseBriefing(JSON.stringify({ ...report, topPages: [{ path, views: 3 }] }), now), /public site path/);
+  }
+  assert.throws(() => parseBriefing(JSON.stringify({ ...report,
+    topPages: [{ path: '/schools/', views: 3 }, { path: '/schools', views: 4 }] }), now), /once/);
+});

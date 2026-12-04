@@ -11,6 +11,10 @@ import { InputArea } from './InputArea';
 import { AdvisWordmark } from './Sidebar';
 import { MemoryManager } from './MemoryManager';
 import { FlightDeckWidgets, FlightDeckToday } from './assistant/FlightDeckWidgets';
+import { DeckOperations } from './assistant/DeckOperations';
+import { DeckProjectsPulse } from './assistant/DeckProjectsPulse';
+import { DeckDeviceWidget } from './assistant/DeckDeviceWidget';
+import { RefreshCw } from 'lucide-react';
 import { useCoreStatus } from './useCoreStatus';
 import { CoreOptics } from './assistant/CoreOptics';
 import { instrumentReadout } from './assistant/consoleInstrument';
@@ -204,6 +208,10 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   }, [systemState, soundEnabled, quiet]);
 
   const [currentView, setCurrentView] = useState<string>('home');
+  const [deckProjectId, setDeckProjectId] = useState<string | null>(null);
+  useEffect(() => {
+    if (currentView !== 'projects') setDeckProjectId(null);
+  }, [currentView]);
   const [currentConversationId, setCurrentConversationId] = useState<string>('');
   const containerRef = useRef<HTMLDivElement>(null);
   const captureDeckPress = useDeckMotion(containerRef, { mission: missionOpen, palette: paletteOpen, view: currentView }, reducedMotion);
@@ -227,6 +235,19 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   // Spatial Object Engine State Management
   const [currentSpatialObject, setCurrentSpatialObject] = useState<string | string[] | null>(null);
   const isSpatialWorkspace = !!(currentSpatialObject || activeLearningSession);
+  const [deckVisible, setDeckVisible] = useState(() => !document.hidden);
+  const [deckRefreshKey, setDeckRefreshKey] = useState(0);
+  useEffect(() => {
+    const sync = () => setDeckVisible(!document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+  const deckData = {
+    ownerPaired: ownerWorkspace.paired,
+    active: deckVisible && !isSpatialWorkspace && currentView === 'home' && !missionOpen && !paletteOpen,
+    refreshKey: deckRefreshKey,
+  };
+
   React.useLayoutEffect(() => {
     if (!containerRef.current || !idleProjectionRef.current || isSpatialWorkspace || quiet) return;
     const update = () => {
@@ -917,17 +938,31 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
           <section aria-labelledby="advis-core-title" className="advis-stage" data-stage-signal={stageReadout.signal}
             data-deck-widgets={workspaceLayout.layout.showSidePanels}>
             <div className="advis-projection">
-              <header className="advis-stage-caption">
-                <h1 id="advis-core-title"><span>ADVIS</span> <span>Core</span></h1>
-                <p>Your personal assistant and spatial workspace.</p>
-              </header>
+              <h1 id="advis-core-title" className="sr-only">ADVIS Core</h1>
               {!quiet && <>
                 <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true"><CoreOptics /></div>
                 <div className="advis-flight-floor" aria-hidden="true" />
               </>}
               <span className="advis-stage-state"><i aria-hidden="true" />{stageReadout.label}</span>
             </div>
-            {workspaceLayout.layout.showSidePanels && <FlightDeckWidgets quiet={quiet} />}
+            {workspaceLayout.layout.showSidePanels && <>
+              <FlightDeckWidgets quiet={quiet} />
+              <section className="advis-orbit" aria-labelledby="advis-orbit-label">
+                <header className="advis-orbit-heading">
+                  <h2 id="advis-orbit-label">At a glance</h2>
+                  <button type="button" aria-label="Refresh Flight Deck widgets"
+                    onClick={() => setDeckRefreshKey(key => key + 1)}>
+                    <RefreshCw size={14} aria-hidden="true" />
+                  </button>
+                </header>
+                <div className="advis-orbit-instruments">
+                  <DeckOperations {...deckData} onOpenMission={openMission} />
+                  <DeckProjectsPulse {...deckData} activeProjectId={activeProjectId}
+                    onOpenMission={openMission} onOpenProjects={id => { setDeckProjectId(id); setCurrentView('projects'); }} />
+                  <DeckDeviceWidget {...deckData} onOpenDevices={() => setCurrentView('devices')} />
+                </div>
+              </section>
+            </>}
             <FlightDeckToday onOpen={openMission} />
           </section>
 
@@ -1205,6 +1240,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
 
       <ViewModal 
         currentView={currentView}
+        initialProjectId={deckProjectId}
         coreStatus={coreStatus}
         ownerPaired={ownerWorkspace.paired}
         setView={setCurrentView}

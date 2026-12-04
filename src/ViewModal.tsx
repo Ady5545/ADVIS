@@ -20,6 +20,7 @@ const viewInfo = {
 type ViewProps = {
   ownerPaired: boolean;
   currentView: string;
+  initialProjectId?: string | null;
   setView: (id: string) => void;
   messages: ChatMessage[];
   onOpenConversation?: (id: string) => void;
@@ -105,9 +106,9 @@ function HistorySurface({ onOpen, onNew }: { onOpen?: (id: string) => void; onNe
   </div>;
 }
 
-function ProjectSurface() {
+function ProjectSurface({ initialProjectId }: { initialProjectId?: string | null }) {
   const { state, items } = useOwnerIndex('/api/projects', isProject);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(initialProjectId ?? null);
   const prefix = useId();
   if (state === 'loading') return <p role="status">Loading saved projects…</p>;
   if (state === 'error') return <Empty>Could not load projects. Close this tab and try again.</Empty>;
@@ -330,7 +331,7 @@ export function ViewModal(props: ViewProps) {
       <div key={view} className="advis-workspace-body custom-scrollbar" data-advis-subview={view}>
         {view === 'memory' && <MemorySurface messages={props.messages} onOpen={props.onOpenWorkspaceMemory} />}
         {view === 'history' && <HistorySurface onOpen={props.onOpenConversation} onNew={props.onNewConversation} />}
-        {view === 'projects' && <ProjectSurface />}
+        {view === 'projects' && <ProjectSurface initialProjectId={props.initialProjectId} />}
         {view === 'status' && <StatusSurface model={props.coreStatus} />}
         {view === 'settings' && <SettingsSurface {...props} />}
       </div>

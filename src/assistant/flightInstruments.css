@@ -43,8 +43,8 @@
 }
 .advis-shell .advis-flight-deck .advis-stage {
   display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr);
-  grid-template-areas: "clock projection weather" "today today today";
+  grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr);
+  grid-template-areas: "clock projection weather" "orbit orbit orbit" "today today today";
   gap: 0 clamp(0px, 1vw, 12px);
   align-items: stretch;
   background: none;
@@ -53,7 +53,7 @@
   overflow: visible;
 }
 .advis-shell .advis-flight-deck .advis-stage[data-deck-widgets="false"] {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   grid-template-areas: "projection" "today";
 }
 .advis-projection {
@@ -65,20 +65,18 @@
   min-height: 0;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 .advis-shell[data-advis-quiet="false"] .advis-projection {
   background: radial-gradient(ellipse at 50% 51%, rgb(19 109 131 / 12%), transparent 69%);
 }
-.advis-shell .advis-flight-deck .advis-core-viewport { inset: min(18%, 112px) 0 9%; }
+.advis-shell .advis-flight-deck .advis-core-viewport { inset: 5px 0 9%; }
 .advis-shell .advis-flight-deck .advis-stage-state {
   margin: 0 0 7px;
   border-color: transparent;
   border-radius: 99px;
   background: color-mix(in srgb, var(--advis-accent) 8%, var(--advis-ground));
 }
-.advis-shell .advis-flight-deck .advis-stage-caption { padding-top: clamp(8px, 2.2vh, 28px); }
-.advis-flight-deck .advis-stage-caption p { text-wrap: balance; }
 
 .advis-time-instrument, .advis-weather-instrument {
   align-self: center;
@@ -202,8 +200,8 @@
 
 @media (max-width: 1100px) {
   .advis-shell .advis-flight-deck .advis-stage {
-    grid-template: minmax(0, 1fr) auto auto / repeat(2, minmax(0, 1fr));
-    grid-template-areas: "projection projection" "weather weather" "today today";
+    grid-template: minmax(0, 1fr) auto auto auto / repeat(2, minmax(0, 1fr));
+    grid-template-areas: "projection projection" "weather weather" "orbit orbit" "today today";
   }
   .advis-shell .advis-flight-deck .advis-stage[data-deck-widgets="false"] {
     grid-template-rows: minmax(0, 1fr) auto;
@@ -218,20 +216,22 @@
   .advis-time-readout { justify-items: start; }
   .advis-weather-instrument > .advis-instrument-label, .advis-weather-instrument .advis-weather-muted { display: none; }
   .advis-shell .advis-weather-instrument .advis-weather-open { min-height: 46px; }
-  .advis-shell .advis-flight-deck .advis-core-viewport { inset: 51px 0 24px; }
+  .advis-shell .advis-flight-deck .advis-core-viewport { inset: 4px 0 24px; }
 }
 @media (max-width: 960px) {
   .advis-shell .advis-flight-header { gap: 3px 8px; padding-bottom: 0; }
   .advis-shell .advis-flight-title { grid-column: 3; }
   .advis-flight-navigation { grid-area: 2 / 1 / 3 / -1; }
   .advis-shell .advis-flight-deck .advis-workbench {
-    grid-template: minmax(0, 1fr) minmax(74px, .49fr) / minmax(0, 1fr);
+    grid-template: minmax(338px, 1fr) minmax(80px, .4fr) / minmax(0, 1fr);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
     grid-template-areas: "stage" "thread";
     gap: 3px;
   }
   .advis-shell .advis-flight-deck .advis-composer-dock { grid-area: 3 / 1; }
-  .advis-shell .advis-flight-deck .advis-stage-caption { padding-top: 1px; }
-  .advis-shell .advis-flight-deck .advis-core-viewport { inset: 30px 0 22px; }
+  .advis-shell .advis-flight-deck .advis-core-viewport { inset: 4px 0 22px; }
   .advis-shell .advis-flight-deck .advis-stage-state { margin-bottom: 2px; }
   .advis-deck-today { padding-top: 0; }
   .advis-deck-today button { font-size: .74rem; }
@@ -239,15 +239,6 @@
 @media (max-width: 385px) {
   .advis-shell .advis-weather-instrument .advis-weather-open { padding-inline: 6px; }
   .advis-weather-instrument .advis-weather-open > svg:first-child { width: 22px; }
-}
-/* Short landscape and expanded composer controls keep the workspace reachable. */
-@media (max-height: 650px) and (max-width: 960px) {
-  .advis-shell .advis-flight-deck .advis-workbench {
-    grid-template-rows: minmax(242px, 1fr) minmax(70px, .45fr);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    pointer-events: auto;
-  }
 }
 .advis-shell[data-advis-quiet="true"] .advis-weather-instrument .advis-weather-open,
 .advis-shell[data-advis-quiet="true"] .advis-flight-deck .advis-stage-state {
@@ -259,4 +250,114 @@
 }
 .advis-shell:is([data-advis-quiet="true"], [data-advis-reduced="true"]) :is(.advis-deck-today button, .advis-weather-instrument .advis-weather-open) {
   transition: none;
+}
+
+/* Small instruments share one rail. Only the active control gets its own surface. */
+.advis-orbit {
+  grid-area: orbit;
+  min-width: 0;
+  width: min(100%, 64rem);
+  justify-self: center;
+  pointer-events: auto;
+}
+.advis-orbit-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 8px;
+}
+.advis-orbit-heading h2 {
+  flex: none;
+  color: var(--advis-muted);
+  font: 620 .66rem/1.3 ui-monospace, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.advis-orbit-heading::after {
+  content: '';
+  order: 1;
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--advis-rule), transparent);
+}
+.advis-orbit-heading button {
+  order: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  color: var(--advis-accent);
+  cursor: pointer;
+}
+.advis-orbit-heading button:hover { background: var(--advis-raised); }
+.advis-orbit-instruments {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  padding: 1px 4px 7px;
+}
+.advis-orbit-widget {
+  min-width: 0;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px;
+  border-radius: 18px;
+  color: var(--advis-ink);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color .16s;
+}
+.advis-orbit-widget > svg {
+  flex: none;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--advis-accent) 28%, transparent);
+  color: var(--advis-accent);
+  background: radial-gradient(circle at 48% 60%, var(--advis-signal), transparent 84%);
+}
+.advis-orbit-widget > span { display: grid; gap: 3px; min-width: 0; }
+.advis-orbit-widget strong { font-size: .79rem; line-height: 1.15; }
+.advis-orbit-widget small { color: var(--advis-muted); font-size: .71rem; line-height: 1.25; overflow-wrap: anywhere; }
+.advis-orbit-widget:is(:hover, :focus-visible) { background: var(--advis-raised); }
+.advis-orbit-widget:active { background: var(--advis-signal); }
+.advis-shell:is([data-advis-quiet="true"], [data-advis-reduced="true"]) .advis-orbit-widget { transition: none; }
+
+@media (max-width: 1100px) {
+  .advis-orbit-instruments {
+    display: flex;
+    overflow-x: auto;
+    padding: 2px 5px 5px;
+    scroll-snap-type: inline proximity;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--advis-rule) transparent;
+  }
+  .advis-orbit-widget { flex: 1 0 min(43%, 148px); scroll-snap-align: start; }
+  .advis-orbit-widget:focus-visible { outline-offset: -2px; }
+}
+.advis-orbit-widget[data-widget-state="live"] small { color: var(--advis-accent); }
+.advis-orbit-widget[data-widget-state="notice"] small { color: #ffd08b; }
+.advis-orbit-widget[data-widget="next-up"][style] { position: relative; }
+.advis-orbit-widget[data-widget="next-up"][style]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 6px;
+  top: calc(50% - 16px);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: conic-gradient(var(--advis-accent) var(--widget-progress, 0%), transparent 0);
+  mask-image: radial-gradient(circle, transparent 63%, #000 65%);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .advis-orbit-widget > svg { border-color: ButtonText; }
+  .advis-orbit-widget[data-widget="next-up"][style]::before { display: none; }
 }

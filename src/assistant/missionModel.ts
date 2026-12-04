@@ -15,6 +15,8 @@ export type Briefing = {
   observedAt: string;
   count: number;
   comparisonCount: number | null;
+  inquiries?: number;
+  topPages?: Array<{ path: string; views: number }>;
 };
 
 type StorageReader = Pick<Storage, 'getItem' | 'setItem'>;
@@ -182,7 +184,27 @@ export function parseBriefing(raw: string, now = Date.now()): Briefing {
       Date.parse(observedAt) > now + 5 * 60 * 1000) {
     throw new Error('Check the reporting window and observation time.');
   }
-  return { site, source: source.trim(), metric, windowStart, windowEnd, observedAt, count: value.count, comparisonCount: comparisonCount ?? null };
+  const { inquiries, topPages } = value;
+  if (inquiries !== undefined && !count(inquiries)) throw new Error('Inquiries must be a non-negative whole number.');
+  const pages: NonNullable<Briefing['topPages']> = [];
+  if (topPages !== undefined) {
+    if (!Array.isArray(topPages) || topPages.length > 5) throw new Error('Include up to five public pages.');
+    const seen = new Set<string>();
+    for (const row of topPages) {
+      if (!object(row) || typeof row.path !== 'string' || row.path.length > 120 ||
+          !/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?)?$/.test(row.path) || !count(row.views)) {
+        throw new Error('Top pages need a public site path without a query and a whole-number view count.');
+      }
+      const path = row.path.replace(/\/$/, '') || '/';
+      if (seen.has(path)) throw new Error('List each top page once.');
+      seen.add(path);
+      pages.push({ path, views: row.views });
+    }
+    pages.sort((a, b) => b.views - a.views);
+  }
+  return { site, source: source.trim(), metric, windowStart, windowEnd, observedAt, count: value.count,
+    comparisonCount: comparisonCount ?? null, ...(inquiries !== undefined ? { inquiries } : {}),
+    ...(topPages !== undefined ? { topPages: pages } : {}) };
 }
 
 export function describeBriefing(brief: Briefing, now: number) {
