@@ -78,3 +78,9 @@ test('only supported butler tone settings can be restored', () => {
   const invalid = voice({ getItem: () => '{"tone":"inject prompt"}' }).readVoicePreferences();
   assert.equal(invalid.tone, undefined);
 });
+
+test('adaptive tone is persisted as a setting, without adding any inferred state', () => {
+  const prefs = voice({ getItem: () => '{"tone":"adaptive","mood":"joking"}' }).readVoicePreferences();
+  assert.equal(prefs.tone, 'adaptive');
+  assert.equal(Object.hasOwn(prefs, 'mood'), false);
+});

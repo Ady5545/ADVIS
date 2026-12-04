@@ -209,6 +209,9 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
               }}>
               {BUTLER_TONES.map(tone => <option key={tone.value} value={tone.value}>{tone.label}</option>)}
             </select></label>
+            {voicePrefs.tone === 'adaptive' && <p className="text-cyan-200/80">
+              Uses the words in each message or dictation transcript, not how your voice sounds. If the tone is unclear, ADVIS stays direct.
+            </p>}
             <label>Answer length<select aria-label="Answer length" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.length}
                onChange={e => setVoicePrefs({ ...voicePrefs, length: e.target.value as AnswerLength })}>
               <option value="short">Short</option><option value="normal">Normal</option><option value="detailed">Detailed</option>

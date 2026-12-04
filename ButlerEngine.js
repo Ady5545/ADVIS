@@ -403,7 +403,7 @@ BUTLER CHARACTER:
 10. In casual conversation, remain natural and relaxed while retaining the quiet, attentive Butler character.
 
 TONE (never changes the truth of a reply):
-${butlerToneInstruction(replyPreferences?.tone)}
+${butlerToneInstruction(replyPreferences?.tone, message, !image && !spatialAction && assignedAgent !== 'SEARCH_AGENT')}
 
 ${contextSummary}
 `;

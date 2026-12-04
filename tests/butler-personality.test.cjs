@@ -56,3 +56,32 @@ test('model-backed turns get the selected tone together with factual and languag
   assert.match(instructions, /one or two concise sentences/);
   assert.match(instructions, /Hindi in Devanagari mixed with English/);
 });
+
+test('adaptive tone uses clear social cues, not volume, punctuation, or ambiguous language', () => {
+  const { resolveButlerTone } = require('../src/assistant/butlerPersona.mjs');
+  assert.equal(resolveButlerTone('adaptive', 'Hey, ADVIS!'), 'dry');
+  assert.equal(resolveButlerTone('adaptive', 'We did it 😂'), 'playful');
+  assert.equal(resolveButlerTone('adaptive', 'Tell me a joke!'), 'playful');
+  assert.equal(resolveButlerTone('adaptive', 'THANKS!!!!!'), 'dry');
+  assert.equal(resolveButlerTone('adaptive', 'THIS IS THE PLAN!!!'), 'composed');
+  assert.equal(resolveButlerTone('adaptive', 'Help me plan the week lol'), 'composed');
+  assert.equal(resolveButlerTone('adaptive', 'हो गया 😂'), 'playful');
+  assert.equal(resolveButlerTone('adaptive', 'मज़ाक मत करो lol'), 'composed');
+  assert.equal(resolveButlerTone('adaptive', 'I had a rough day lol'), 'composed');
+  assert.equal(resolveButlerTone('adaptive', 'The payment failed lol'), 'composed');
+  assert.equal(resolveButlerTone('adaptive', 'Tell me a joke', false), 'composed');
+  assert.equal(resolveButlerTone('adaptive', 'Thanks!\n\n[Attached File: brief.txt]\n😂'), 'composed');
+  assert.equal(resolveButlerTone('composed', 'We did it 😂'), 'composed');
+});
+
+test('adaptive small talk works across turns and does not change task routing', () => {
+  const now = time(9);
+  const prefs = { tone: 'adaptive' };
+  assert.match(localButlerReply('Thanks lol', now, prefs), /insufferably modest/);
+  assert.equal(localButlerReply('Thanks', now, prefs), 'You’re welcome.');
+  assert.equal(localButlerReply('I had a rough day', now, prefs), localButlerReply('I had a rough day', now, { tone: 'composed' }));
+  assert.equal(localButlerReply('Hi ADVIS, remind me at seven lol', now, prefs), null);
+  assert.match(butlerToneInstruction('adaptive', 'We did it 😂'), /sparingly cheeky/);
+  assert.match(butlerToneInstruction('adaptive', 'This is urgent 😂'), /Do not add sarcasm/);
+  assert.match(butlerGreeting(now, prefs), /Good morning.*ADVIS here/);
+});
