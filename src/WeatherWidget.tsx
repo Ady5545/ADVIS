@@ -58,12 +58,12 @@ export function WeatherWidget() {
 
   const getWeatherIcon = (code: number, size: number = 32) => {
     // WMO Weather interpretation codes
-    if (code === 0) return <Sun className="text-yellow-400 drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]" size={size} />;
-    if (code >= 1 && code <= 3) return <Cloud className="text-cyan-200 drop-shadow-[0_0_8px_rgba(165,243,252,0.8)]" size={size} />;
-    if (code >= 51 && code <= 67) return <CloudRain className="text-blue-400 drop-shadow-[0_0_8px_rgba(96,165,250,0.8)]" size={size} />;
-    if (code >= 71 && code <= 77) return <CloudSnow className="text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]" size={size} />;
-    if (code >= 95 && code <= 99) return <CloudLightning className="text-purple-400 drop-shadow-[0_0_8px_rgba(192,132,252,0.8)]" size={size} />;
-    return <Cloud className="text-cyan-200 drop-shadow-[0_0_8px_rgba(165,243,252,0.8)]" size={size} />;
+    if (code === 0) return <Sun aria-hidden="true" className="text-cyan-100" size={size} />;
+    if (code >= 1 && code <= 3) return <Cloud aria-hidden="true" className="text-cyan-200" size={size} />;
+    if (code >= 51 && code <= 67) return <CloudRain aria-hidden="true" className="text-blue-300" size={size} />;
+    if (code >= 71 && code <= 77) return <CloudSnow aria-hidden="true" className="text-slate-100" size={size} />;
+    if (code >= 95 && code <= 99) return <CloudLightning aria-hidden="true" className="text-cyan-100" size={size} />;
+    return <Cloud aria-hidden="true" className="text-cyan-200" size={size} />;
   };
 
   const getStatusText = (code: number) => {
@@ -76,34 +76,35 @@ export function WeatherWidget() {
   };
 
   return (
-    <div className="flex flex-col gap-3 py-1">
+    <div className="hud-weather flex min-w-0 flex-col gap-3">
       {loading ? (
-        <div className="flex justify-center items-center h-16">
-          <Loader2 className="animate-spin text-cyan-500/50" size={24} />
+        <div role="status" className="hud-weather-status flex min-h-12 items-center gap-2 text-sm leading-relaxed text-[var(--advis-muted)]">
+          <Loader2 aria-hidden="true" className="shrink-0 animate-spin text-cyan-200 motion-reduce:animate-none" size={16} />
+          <span>Loading weather…</span>
         </div>
       ) : error ? (
-        <div className="flex justify-between items-center text-[10px] text-red-400 font-mono tracking-wider h-16">
-          <span>ATMOSPHERICS</span>
-          <span className="shadow-red-500/50 drop-shadow-md">{error}</span>
+        <div role="status" className="hud-weather-status grid min-h-12 content-center gap-1.5">
+          <span className="text-sm leading-relaxed text-[var(--advis-muted)]">Weather unavailable</span>
+          <span className="font-mono text-[11px] tracking-wide text-amber-200">{error}</span>
         </div>
       ) : weather ? (
         <>
-          <div className="flex justify-between items-center">
-            <div className="flex flex-col">
-              <span className="text-3xl text-white font-mono tracking-wider drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">
+          <div className="hud-readout flex items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-2">
+              <span className="hud-reading-value font-mono text-[36px] leading-none tabular-nums text-[var(--advis-ink)]">
                 {Math.round(weather.temperature)}°
               </span>
-              <span className="text-[9px] text-cyan-500 font-mono tracking-widest mt-1">
+              <span className="hud-reading-label font-mono text-[11px] tracking-wide text-[var(--advis-muted)]">
                 {getStatusText(weather.weathercode)}
               </span>
             </div>
-            <div className="animate-pulse">
+            <div className="shrink-0">
               {getWeatherIcon(weather.weathercode, 32)}
             </div>
           </div>
           
           {weather.forecast && weather.forecast.time && (
-            <div className="grid grid-cols-3 gap-2 border-t border-cyan-500/20 pt-2 mt-1">
+            <div className="hud-weather-forecast mt-1 grid grid-cols-3 gap-1.5 border-t border-[var(--advis-line)] pt-3">
               {[1, 2, 3].map(i => {
                 const date = new Date(weather.forecast!.time[i] + 'T12:00:00');
                 const dayName = date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
@@ -112,14 +113,26 @@ export function WeatherWidget() {
                 const deltaY = hoverRect ? (hoverRect.top + hoverRect.height / 2) - window.innerHeight / 2 : 300;
                 
                 return (
-                  <div 
+                  <button
+                    type="button"
                     key={i} 
-                    className="relative flex flex-col items-center justify-center bg-cyan-950/20 rounded py-1 border border-cyan-500/10 cursor-default hover:bg-cyan-900/40 transition-colors"
+                    aria-expanded={isHovered}
+                    aria-label={date.toLocaleDateString('en-US', { weekday: 'long' }) + ', ' + getStatusText(weather.forecast!.weathercode[i]) + ', high ' + Math.round(weather.forecast!.temperature_2m_max[i]) + ' degrees, low ' + Math.round(weather.forecast!.temperature_2m_min[i]) + ' degrees'}
+                    className="relative flex min-h-[84px] min-w-0 flex-col items-center justify-center gap-2 border-l border-[var(--advis-line)] px-1 py-1.5 first:border-l-0 hover:bg-cyan-400/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"
                     onMouseEnter={(e) => {
                       setHoveredDay(i);
                       setHoverRect(e.currentTarget.getBoundingClientRect());
                     }}
                     onMouseLeave={() => {
+                      setHoveredDay(null);
+                    }}
+                    onBlur={() => {
+                      if (hoveredDay === i) setHoveredDay(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Escape' || hoveredDay !== i) return;
+                      e.preventDefault();
+                      e.stopPropagation();
                       setHoveredDay(null);
                     }}
                     onClick={(e) => {
@@ -131,12 +144,12 @@ export function WeatherWidget() {
                       }
                     }}
                   >
-                    <span className="text-[8px] text-cyan-500/80 font-mono tracking-wider mb-1">{dayName}</span>
+                    <span className="font-mono text-[11px] tracking-wide text-[var(--advis-muted)]">{dayName}</span>
                     {getWeatherIcon(weather.forecast!.weathercode[i], 16)}
-                    <div className="flex gap-1 mt-1 text-[8px] font-mono">
-                      <span className="text-red-400/80">{Math.round(weather.forecast!.temperature_2m_max[i])}°</span>
-                      <span className="text-blue-400/80">{Math.round(weather.forecast!.temperature_2m_min[i])}°</span>
-                    </div>
+                    <span className="flex gap-1 font-mono text-[11px] tabular-nums">
+                      <span className="text-[var(--advis-ink)]">{Math.round(weather.forecast!.temperature_2m_max[i])}°</span>
+                      <span className="text-[var(--advis-muted)]">{Math.round(weather.forecast!.temperature_2m_min[i])}°</span>
+                    </span>
 
                     {createPortal(
                       <AnimatePresence>
@@ -144,33 +157,28 @@ export function WeatherWidget() {
                           <div className="fixed inset-0 z-[9999] pointer-events-none flex items-center justify-center">
                             <motion.div
                               initial={{ opacity: 0, scaleY: 0.1, scaleX: 0.1, x: deltaX, y: deltaY, filter: 'blur(20px)', borderRadius: '100%' }}
-                              animate={{ opacity: 1, scaleY: 1, scaleX: 1, x: 0, y: 0, filter: 'blur(0px)', borderRadius: '24px' }}
+                              animate={{ opacity: 1, scaleY: 1, scaleX: 1, x: 0, y: 0, filter: 'blur(0px)', borderRadius: '4px' }}
                               exit={{ opacity: 0, scaleY: 0.1, scaleX: 0.1, x: deltaX, y: deltaY, filter: 'blur(20px)', borderRadius: '100%' }}
                               transition={{ type: "spring", stiffness: 200, damping: 20, mass: 1 }}
-                              className="flex flex-col items-center justify-center bg-cyan-950/90 border-2 border-cyan-400/50 p-8 text-cyan-300 font-mono w-[80%] max-w-md h-[40%] max-h-96 backdrop-blur-2xl shadow-[0_0_80px_rgba(6,182,212,0.6)] relative overflow-hidden"
+                              className="hud-weather-detail relative flex max-h-[80dvh] w-[min(22rem,88vw)] flex-col items-center justify-center overflow-auto border border-cyan-300/50 bg-[#071822] p-6 font-mono text-cyan-100 shadow-2xl"
                             >
-                              <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-cyan-400 rounded-tl-xl opacity-80"></div>
-                              <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-cyan-400 rounded-tr-xl opacity-80"></div>
-                              <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-cyan-400 rounded-bl-xl opacity-80"></div>
-                              <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-cyan-400 rounded-br-xl opacity-80"></div>
-                              
-                              <span className="text-4xl md:text-5xl font-bold mb-4 border-b-2 border-cyan-500/50 pb-4 text-center tracking-widest drop-shadow-[0_0_10px_rgba(103,232,249,0.8)] text-cyan-50">
+                              <span className="mb-2 text-center text-xl font-medium tracking-wide text-cyan-50">
                                 {date.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()}
                               </span>
-                              <span className="text-xl md:text-2xl text-cyan-200 mb-8 tracking-widest drop-shadow-[0_0_8px_rgba(165,243,252,0.8)]">
+                              <span className="mb-5 text-xs tracking-wide text-[var(--advis-muted)]">
                                 {getStatusText(weather.forecast!.weathercode[i])}
                               </span>
                               
-                              {getWeatherIcon(weather.forecast!.weathercode[i], 64)}
+                              {getWeatherIcon(weather.forecast!.weathercode[i], 48)}
                               
-                              <div className="flex gap-12 mt-8 bg-black/50 p-4 rounded-xl border border-cyan-500/30">
+                              <div className="mt-5 flex w-full justify-center gap-10 border-t border-cyan-400/20 pt-4">
                                 <div className="flex flex-col items-center">
-                                  <span className="text-xs text-red-400/80 mb-1">HIGH</span>
-                                  <span className="text-3xl text-red-400 font-bold drop-shadow-[0_0_10px_rgba(248,113,113,0.8)]">{Math.round(weather.forecast!.temperature_2m_max[i])}°</span>
+                                  <span className="mb-1 text-[11px] text-[var(--advis-muted)]">HIGH</span>
+                                  <span className="text-3xl tabular-nums text-cyan-50">{Math.round(weather.forecast!.temperature_2m_max[i])}°</span>
                                 </div>
                                 <div className="flex flex-col items-center">
-                                  <span className="text-xs text-blue-400/80 mb-1">LOW</span>
-                                  <span className="text-3xl text-blue-400 font-bold drop-shadow-[0_0_10px_rgba(96,165,250,0.8)]">{Math.round(weather.forecast!.temperature_2m_min[i])}°</span>
+                                  <span className="mb-1 text-[11px] text-[var(--advis-muted)]">LOW</span>
+                                  <span className="text-3xl tabular-nums text-cyan-200">{Math.round(weather.forecast!.temperature_2m_min[i])}°</span>
                                 </div>
                               </div>
                             </motion.div>
@@ -179,15 +187,15 @@ export function WeatherWidget() {
                       </AnimatePresence>,
                       document.body
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
           )}
 
-          <div className="flex justify-between text-[9px] text-cyan-300 font-mono border-t border-cyan-500/20 pt-2 tracking-wider mt-1">
-            <div className="flex items-center gap-1">
-              <Wind size={10} className="text-cyan-500" />
+          <div className="hud-readout mt-1 flex items-center justify-between gap-2 border-t border-[var(--advis-line)] pt-3 font-mono text-[11px] text-[var(--advis-muted)]">
+            <div className="flex items-center gap-1.5 text-cyan-100">
+              <Wind aria-hidden="true" size={14} />
               <span>{weather.windspeed} KM/H</span>
             </div>
             <span>LOCAL ENV</span>

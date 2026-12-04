@@ -6,18 +6,22 @@ export function ChatPanel({ messages, systemState, reducedMotion = false }: { me
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (messages.length <= 1) {
+      endRef.current?.parentElement?.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
     endRef.current?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' });
   }, [messages, reducedMotion]);
 
   return (
-    <div role="log" aria-label="Conversation" className="advis-conversation flex min-h-0 flex-col gap-4 h-full overflow-y-auto px-1 pb-6 pt-4 custom-scrollbar pointer-events-auto">
+    <div role="log" aria-label="Conversation" data-hud-greeting={messages.length === 1} className="advis-conversation flex min-h-0 flex-col gap-4 h-full overflow-y-auto px-1 pb-6 pt-4 custom-scrollbar pointer-events-auto">
       <AnimatePresence initial={false}>
         {messages.map((msg, i) => (
           <motion.div
             key={i}
             initial={reducedMotion ? false : { opacity: 0, x: msg.role === 'user' ? 20 : -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className={`flex flex-col max-w-[95%] ${msg.role === 'user' ? 'self-end items-end' : 'self-start items-start'}`}
+            className={`flex shrink-0 flex-col max-w-[95%] ${msg.role === 'user' ? 'self-end items-end' : 'self-start items-start'}`}
           >
             <div className="mb-2 text-[11px] font-mono tracking-wide text-slate-400">
               {msg.role === 'user' ? 'USER_DIRECTIVE' : 'A.D.V.I.S.'} // {new Date(msg.timestamp).toLocaleTimeString([], { hour12: false })}

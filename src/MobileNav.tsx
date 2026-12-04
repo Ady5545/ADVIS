@@ -4,7 +4,7 @@ import { menuItems } from './Sidebar';
 
 export function MobileNav({ currentView, setView }: { currentView: string, setView: (id: string) => void }) {
   return (
-    <nav aria-label="Primary navigation" className="lg:hidden absolute inset-x-0 top-0 z-20 border-b border-[var(--advis-line)] bg-[var(--advis-ground)] px-3 py-2 pointer-events-auto">
+    <nav aria-label="Primary navigation" className="hud-mobile-nav lg:hidden absolute inset-x-0 top-0 z-20 border-b border-[var(--advis-line)] bg-[var(--advis-ground)] px-3 py-2 pointer-events-auto">
       <div className="mb-1.5 flex min-h-6 items-center justify-between gap-3">
         <div className="shrink-0 font-mono text-[17px] font-semibold tracking-[0.14em] text-cyan-300">A.D.V.I.S.</div>
         <span aria-hidden="true" className="flex items-center gap-1 text-[11px] text-[var(--advis-muted)] sm:hidden">Swipe to navigate <ChevronRight size={12} /></span>
@@ -21,7 +21,7 @@ export function MobileNav({ currentView, setView }: { currentView: string, setVi
               title={item.label}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-[52px] min-w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-300 ${
+              className={`hud-mobile-route flex min-h-[52px] min-w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-300 ${
                 isActive ? 'border-cyan-400/40 bg-cyan-400/10 text-[var(--advis-ink)]' : 'border-[var(--advis-line)] bg-[var(--advis-surface)] text-[var(--advis-muted)] hover:border-cyan-400/50 hover:text-[var(--advis-ink)]'
               }`}
             >

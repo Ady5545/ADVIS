@@ -2,6 +2,7 @@
 
 ## DEVELOPMENT WORKFLOW
 Continue on the current branch. Create a new branch only when the owner explicitly requests one.
+Do not create pull requests unless the owner explicitly changes this preference. Publish verified work directly to the current branch; the current continuation is on `main` after merging PR #7.
 
 ## PRIMARY PHILOSOPHY
 ADVIS is NOT a chatbot, a Three.js demo, a hologram viewer, or a collection of widgets.

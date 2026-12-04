@@ -1,0 +1,205 @@
+/* Home instrument console. Tool dialogs keep their own established layout. */
+.hud-home {
+  --advis-ground: #030b12;
+  --advis-surface: #081923;
+  --hud-rule: #244958;
+  background: var(--advis-ground);
+}
+
+.hud-background,
+.hud-calibration-grid,
+.hud-field-lines,
+.hud-core-field {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud-background { background: #030b12; }
+.hud-calibration-grid {
+  background-image: linear-gradient(#22d3ee06 1px, transparent 1px), linear-gradient(90deg, #22d3ee06 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at center, #000 35%, transparent 85%);
+}
+.hud-field-lines {
+  width: 100%;
+  height: 100%;
+  stroke: var(--hud-field-color);
+  stroke-width: 1;
+  opacity: .12;
+}
+.hud-core-field {
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--hud-field-color) 7%, transparent), transparent 48%);
+}
+
+.hud-console-frame {
+  position: absolute;
+  inset: 100px 16px 180px;
+  border-inline: 1px solid #19415055;
+  pointer-events: none;
+}
+.hud-console-frame i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: #56bcd288;
+  border-style: solid;
+  border-width: 0;
+}
+.hud-console-frame i:nth-child(1) { top: 0; left: -1px; border-top-width: 1px; border-left-width: 1px; }
+.hud-console-frame i:nth-child(2) { top: 0; right: -1px; border-top-width: 1px; border-right-width: 1px; }
+.hud-console-frame i:nth-child(3) { bottom: 0; left: -1px; border-bottom-width: 1px; border-left-width: 1px; }
+.hud-console-frame i:nth-child(4) { bottom: 0; right: -1px; border-bottom-width: 1px; border-right-width: 1px; }
+
+.hud-masthead {
+  position: absolute;
+  inset: 0 28px auto;
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid var(--hud-rule);
+}
+.hud-identity { display: flex; align-items: center; gap: 14px; }
+.hud-monogram {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #9cf1ff;
+  border: 1px solid #377181;
+  border-radius: 50%;
+}
+.hud-identity h1 { color: #d0f8ff; font: 600 23px/1.15 ui-monospace, monospace; letter-spacing: .24em; }
+.hud-identity p { color: #8eacb8; font-size: 11px; margin-top: 5px; }
+.hud-interface-label,
+.hud-workspace-label { color: #9bb9c5; font: 11px/1.4 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.hud-workspace-label { display: flex; align-items: center; gap: 9px; }
+.hud-workspace-label svg { color: #78d6e9; }
+
+.hud-sidebar {
+  width: 80px;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a7183 transparent;
+  border-right: 1px solid var(--hud-rule);
+  padding: 4px 12px 4px 2px;
+}
+.hud-nav-label { flex-shrink: 0; margin-bottom: 14px; color: #80a1b0; font: 10px ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; text-align: center; }
+.hud-nav-button {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 64px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 8px 2px;
+  color: #a3bbc5;
+}
+.hud-nav-button span { font: 11px/1.3 ui-monospace, monospace; }
+.hud-nav-button[aria-current='page'] {
+  background: #12303c99;
+  border-color: #2c6575;
+  box-shadow: inset 2px 0 var(--primary);
+  color: #e1fbff;
+}
+
+.hud-chat-region {
+  position: fixed;
+  top: 110px;
+  left: max(16px, calc(50% - 270px));
+  width: min(540px, calc(100% - 32px));
+  max-width: 540px;
+  height: 132px;
+  padding: 0;
+}
+.hud-home .advis-conversation { padding: 4px 8px 16px; gap: 12px; }
+.hud-home .advis-conversation > div > div:first-child { color: #86aebb; font-size: 10px; letter-spacing: .12em; }
+.hud-home .advis-message { border-radius: 3px; background: #061722ec; padding: 10px 14px; border-color: #244958; }
+.hud-home .advis-conversation[data-hud-greeting='true'] .advis-message { border-width: 0 0 0 1px; background: transparent; padding-block: 4px; }
+.hud-home .advis-conversation[data-hud-greeting='true'] .advis-message p { font-size: 16px; line-height: 1.6; color: #c5eaf3; }
+
+.hud-core-caption {
+  width: 100%;
+  padding-bottom: 4px;
+  text-align: center;
+  pointer-events: none;
+}
+.advis-composer:has(.advis-composer-input textarea:not(:placeholder-shown)) .hud-core-caption { display: none; }
+.hud-core-name { display: flex; align-items: center; justify-content: center; gap: 14px; color: #78bfd1; font: 10px/1.4 ui-monospace, monospace; letter-spacing: .3em; }
+.hud-core-name span { height: 1px; width: 36px; background: #3b788b; }
+.hud-core-state { margin-top: 6px; color: #d2f6ff; font-size: 17px; font-weight: 500; letter-spacing: .025em; }
+.hud-core-caption[data-state='ERROR'] .hud-core-state { color: #fda4af; }
+.hud-core-caption[data-state='OFFLINE'] .hud-core-state { color: #a3bbc5; }
+
+.hud-instrument-stack { max-height: calc(100dvh - 320px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #244958 transparent; }
+.hud-instrument { position: relative; background: linear-gradient(90deg, #0b2c3a44, transparent 90%); padding-left: 12px; padding-right: 6px; }
+.hud-instrument::before { content: ''; position: absolute; top: -1px; left: 0; width: 32px; height: 2px; background: #79d4e7; }
+.hud-instrument-heading { color: #b6dce7; letter-spacing: .14em; }
+.hud-reading-label { color: #8dabb8; }
+
+.hud-home .advis-composer-input {
+  background: #061923f5;
+  border: 1px solid #397284;
+  border-radius: 6px;
+  box-shadow: 0 0 30px #22d3ee0b, inset 0 1px #8eeeff10;
+}
+.hud-home .advis-composer-input:focus-within { border-color: #8de8fa; box-shadow: 0 0 0 1px #22d3ee20; }
+.hud-home .advis-composer-tools { border-radius: 4px; border-bottom: 1px solid #24495888; background: #030b12dd; }
+.hud-home .advis-command-center { border: 1px solid #437887; border-radius: 4px; background: #123340; color: #d2f8ff; box-shadow: inset 2px 0 #69d7ef; }
+.hud-home .advis-send-button { border-radius: 4px; }
+.hud-home .advis-composer-status { color: #98bac5; font-family: ui-monospace, monospace; }
+.hud-home .advis-composer-status > div { font-size: 10px; }
+.hud-home .advis-composer-status > div > span { color: #d4bd89; }
+
+@media (min-width: 1024px) {
+  .hud-main-layout { padding: 124px 28px 190px; gap: 24px; }
+}
+
+@media (max-width: 1279px) and (min-width: 1024px) {
+  .hud-interface-label { display: none; }
+}
+
+@media (max-width: 1023px) {
+  .hud-masthead { display: none; }
+  .hud-console-frame { inset: 120px 8px 166px; }
+  .hud-mobile-nav { background: #030e16f5; border-bottom-color: #2c5968; }
+  .hud-mobile-route { background: transparent; border-color: transparent; border-radius: 3px; }
+  .hud-mobile-route[aria-current='page'] { background: #12303c; border-color: #285b6a; box-shadow: inset 0 -2px #56cce5; }
+  .hud-chat-region { top: 124px; height: 132px; }
+  .hud-home .advis-conversation[data-hud-greeting='true'] .advis-message p { font-size: 14px; }
+  .hud-home .advis-conversation { padding-inline: 0; }
+  .hud-core-state { font-size: 15px; }
+  .hud-field-lines { opacity: .06; }
+}
+
+@media (max-height: 700px) {
+  .hud-core-caption { display: none; }
+}
+
+@media (min-width: 1024px) and (max-height: 820px) {
+  .hud-core-caption { display: none; }
+  .hud-nav-label { margin-bottom: 10px; }
+  .hud-sidebar nav { gap: 4px; }
+  .hud-nav-button { min-height: 48px; gap: 4px; padding-block: 4px; }
+}
+
+/* Quiet layout keeps the same controls and restores a larger reading area. */
+.hud-home[data-advis-quiet='true'] .hud-console-frame { display: none; }
+.hud-home[data-advis-quiet='true'] .hud-chat-region { top: 116px; bottom: 260px; height: auto; }
+.hud-home[data-advis-quiet='true'] .advis-message { background: #101a2a; border-color: #7d92a9; }
+.hud-home[data-advis-quiet='true'] :where(.advis-composer-input, .advis-command-center, .hud-nav-button, .hud-mobile-route) { background: #101a2a; border-color: #7d92a9; color: #f4f7fb; box-shadow: none; }
+.hud-home[data-advis-quiet='true'] :where(.hud-nav-button, .hud-mobile-route)[aria-current='page'] { background: #253d54; border-color: #b2d9f2; }
+.hud-home[data-advis-quiet='true'] :where(button, summary):focus-visible { outline: 2px solid #ffdb72; outline-offset: 2px; }
+
+@media (max-width: 1023px) {
+  .hud-home:has(.advis-reminder-alert) .hud-chat-region { top: 168px; padding-top: 0; }
+}
+
+@media (forced-colors: active) {
+  .hud-home :where(button, summary, textarea):focus-visible { outline-color: Highlight; }
+}

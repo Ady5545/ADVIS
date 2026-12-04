@@ -4,12 +4,12 @@ import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 function Panel({ title, children }: { title: string, children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="w-60 overflow-hidden rounded-xl border border-[var(--advis-line)] bg-[var(--advis-surface)] p-4 text-[var(--advis-ink)] pointer-events-auto">
-      <div className="mb-4 flex items-center gap-2">
-        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
-        <h2 className="text-xs font-semibold text-[var(--advis-ink)]">{title}</h2>
+    <section aria-label={title} className="hud-instrument relative min-w-0 border-t border-[var(--advis-line)] py-3 text-[var(--advis-ink)] pointer-events-auto">
+      <div className="hud-instrument-heading mb-3 flex items-center gap-2">
+        <span aria-hidden="true" className="h-px w-3 shrink-0 bg-cyan-300" />
+        <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--advis-muted)]">{title}</h2>
       </div>
-      <div className="min-w-0">
+      <div className="hud-instrument-readings min-w-0">
         {children}
       </div>
     </section>
@@ -116,38 +116,34 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
 
   if (side === 'left') {
     return (
-      <div className="flex flex-col gap-4 z-10 shrink-0">
-        <Panel title="Core Processing">
-          <div className="flex flex-col gap-4">
-            <div>
-              <div className="grid gap-1 text-xs leading-relaxed">
-                <span className="text-[var(--advis-muted)]">AI model</span>
-                <span className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-200"}>{coreStatusText[coreStatus]}</span>
-              </div>
+      <div className="hud-instrument-stack relative z-10 flex w-[220px] shrink-0 flex-col gap-4">
+        <Panel title="Core / browser">
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <span className="hud-reading-label font-mono text-[11px] uppercase tracking-wide text-[var(--advis-muted)]">AI model</span>
+              <span className={'text-sm leading-relaxed ' + (coreStatus === 'configured' ? 'text-cyan-200' : 'text-amber-200')}>{coreStatusText[coreStatus]}</span>
             </div>
             
             <div>
-              <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-                <span className="text-[var(--advis-muted)]">Browser heap</span>
-                <span className="font-mono text-[11px] tabular-nums text-[var(--advis-ink)]">{memUsage === null ? 'UNAVAILABLE' : memUsage + '%'}</span>
+              <div className="hud-readout mb-2 flex items-center justify-between gap-2 font-mono text-[11px]">
+                <span className="hud-reading-label text-[var(--advis-muted)]">BROWSER HEAP</span>
+                <span className="hud-reading-value tabular-nums text-[var(--advis-ink)]">{memUsage === null ? 'UNAVAILABLE' : memUsage + '%'}</span>
               </div>
-              {memUsage !== null && <div className="h-1.5 overflow-hidden rounded-full bg-cyan-400/10">
-                <div className="h-full rounded-full bg-cyan-300/80 transition-[width] motion-reduce:transition-none" style={{ width: `${memUsage}%` }} />
+              {memUsage !== null && <div aria-hidden="true" className="h-px overflow-hidden bg-cyan-400/15">
+                <div className="h-full bg-cyan-300 transition-[width] motion-reduce:transition-none" style={{ width: `${memUsage}%` }} />
               </div>}
             </div>
             
-            <div className="border-t border-[var(--advis-line)] pt-3">
-               <div className="flex items-center justify-between gap-2 text-xs">
-                 <span className="text-[var(--advis-muted)]">Mic permission</span>
-                 <span className={'font-mono text-[11px] ' + (micStatus === 'ALLOWED' ? "text-emerald-300" : micStatus === 'DENIED' ? "text-red-300" : "text-amber-200")}>
+            <div className="hud-readout flex items-center justify-between gap-2 font-mono text-[11px]">
+                 <span className="hud-reading-label text-[var(--advis-muted)]">MIC PERMISSION</span>
+                 <span className={'hud-reading-value ' + (micStatus === 'ALLOWED' ? "text-emerald-300" : micStatus === 'DENIED' ? "text-red-300" : "text-amber-200")}>
                    {micStatus}
                  </span>
-               </div>
             </div>
           </div>
         </Panel>
 
-        <Panel title="Atmospherics">
+        <Panel title="Local weather">
           <WeatherWidget />
         </Panel>
       </div>
@@ -155,74 +151,59 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
   }
 
   return (
-    <div className="flex flex-col gap-4 z-10 shrink-0">
-      <Panel title="Chronos Sync">
-        <div className="flex flex-col items-center py-2">
-          <div className="font-mono text-[32px] leading-none tracking-[0.08em] tabular-nums text-[var(--advis-ink)]">
+    <div className="hud-instrument-stack relative z-10 flex w-[220px] shrink-0 flex-col gap-4">
+      <Panel title="Local time">
+        <div className="grid gap-3">
+          <div className="flex items-baseline gap-2 font-mono tabular-nums">
+          <time dateTime={time.toISOString()} className="text-[36px] leading-none tracking-[-0.04em] text-[var(--advis-ink)]">
             {time.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' })}
+          </time>
+          <span className="text-base text-cyan-200">
+            <span aria-hidden="true">:</span>{time.getSeconds().toString().padStart(2, '0')}
+          </span>
           </div>
-          <div className="mt-2 font-mono text-xs tracking-[0.16em] tabular-nums text-cyan-300">
-            {time.getSeconds().toString().padStart(2, '0')}
-          </div>
-          <div className="mt-3 w-full border-t border-[var(--advis-line)] pt-3 text-center text-[11px] leading-relaxed text-[var(--advis-muted)]">
+          <div className="font-mono text-[11px] leading-relaxed text-[var(--advis-muted)]">
             {time.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
           </div>
         </div>
       </Panel>
 
-      <Panel title="System Status">
-        <div className="flex flex-col gap-3 py-1">
-          <div className="flex items-center justify-between gap-3 text-xs">
-            <span className="text-[var(--advis-muted)]">Framework</span>
-            <span className="max-w-[115px] truncate text-right font-mono text-[11px] text-[var(--advis-ink)]" title={navigator.platform}>
+      <Panel title="System">
+        <dl className="grid gap-3 font-mono text-[11px] leading-relaxed">
+          <div className="hud-readout flex items-center justify-between gap-3">
+            <dt className="hud-reading-label text-[var(--advis-muted)]">PLATFORM</dt>
+            <dd className="hud-reading-value max-w-[125px] truncate text-right text-[var(--advis-ink)]" title={navigator.platform}>
               {/* @ts-ignore */}
               {navigator.userAgentData?.platform || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 0 ? 'iPad' : navigator.platform === 'MacIntel' ? 'macOS (ARM/x86)' : navigator.platform)}
-            </span>
+            </dd>
           </div>
-          <div className="flex items-center justify-between gap-3 text-xs">
-            <span className="text-[var(--advis-muted)]">Browser</span>
-            <span className="max-w-[115px] truncate text-right font-mono text-[11px] text-[var(--advis-ink)]">{browserInfo}</span>
+          <div className="hud-readout flex items-center justify-between gap-3">
+            <dt className="hud-reading-label text-[var(--advis-muted)]">BROWSER</dt>
+            <dd className="hud-reading-value max-w-[125px] truncate text-right text-[var(--advis-ink)]">{browserInfo}</dd>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-            <span className="text-[var(--advis-muted)]">Coordinates</span>
-            <span className="font-mono text-[11px] tabular-nums text-[var(--advis-ink)]">
+          <div className="hud-readout grid gap-1">
+            <dt className="hud-reading-label text-[var(--advis-muted)]">COORDINATES</dt>
+            <dd className="hud-reading-value break-words tabular-nums text-[var(--advis-ink)]">
               {coords ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : 'LOCATING...'}
-            </span>
+            </dd>
           </div>
-          <div className="flex items-center justify-between gap-3 text-xs">
-            <span className="text-[var(--advis-muted)]">Local temp</span>
-            <span className="font-mono text-[11px] tabular-nums text-[var(--advis-ink)]">
+          <div className="hud-readout flex items-center justify-between gap-3">
+            <dt className="hud-reading-label text-[var(--advis-muted)]">LOCAL TEMP</dt>
+            <dd className="hud-reading-value tabular-nums text-[var(--advis-ink)]">
               {temp !== null ? `${Math.round(temp)}°C` : 'SENSING...'}
-            </span>
+            </dd>
           </div>
-        </div>
+        </dl>
       </Panel>
       
-      <Panel title="Energy Matrix">
-        <div className="relative mx-auto my-1 h-28 w-28">
-          <svg aria-hidden="true" viewBox="0 0 128 128" className="h-full w-full -rotate-90">
-            <circle cx="64" cy="64" r="50" fill="none" stroke="var(--advis-line)" strokeWidth="5" />
-            <circle 
-              cx="64" 
-              cy="64" 
-              r="50" 
-              fill="none" 
-              stroke={isCharging ? '#72d3ad' : 'var(--primary)'}
-              strokeWidth="5"
-              strokeDasharray="314.15" 
-              strokeDashoffset={314.15 - (314.15 * batteryLevel) / 100} 
-              strokeLinecap="round"
-              className="transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none"
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-mono text-2xl tabular-nums text-[var(--advis-ink)]">
-              {Math.round(batteryLevel)}<span className="text-sm text-[var(--advis-muted)]">%</span>
-            </span>
-            <span className="mt-1 text-[11px] text-[var(--advis-muted)]">
-              {isCharging ? 'CHARGING' : 'CAPACITY'}
-            </span>
-          </div>
+      <Panel title="Battery">
+        <div className="hud-readout flex items-baseline justify-between gap-3 font-mono">
+          <span className="hud-reading-value text-[32px] leading-none tabular-nums text-[var(--advis-ink)]">
+            {Math.round(batteryLevel)}<span className="ml-1 text-sm text-[var(--advis-muted)]">%</span>
+          </span>
+          <span className={'text-[11px] tracking-wide ' + (isCharging ? 'text-emerald-300' : 'text-[var(--advis-muted)]')}>
+            {isCharging ? 'CHARGING' : 'CAPACITY'}
+          </span>
         </div>
       </Panel>
     </div>

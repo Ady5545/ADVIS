@@ -13,12 +13,10 @@ export const menuItems = [
 
 export function Sidebar({ currentView, setView }: { currentView: string, setView: (id: string) => void }) {
   return (
-    <aside className="w-52 flex flex-col gap-7 pointer-events-auto shrink-0 z-10">
-      <div className="px-2 text-xl font-semibold tracking-[0.16em] text-cyan-300 font-mono">
-        A.D.V.I.S.
-      </div>
+    <aside className="hud-sidebar flex flex-col pointer-events-auto shrink-0 z-10">
+      <p className="hud-nav-label" aria-hidden="true">Modules</p>
 
-      <nav aria-label="Primary navigation" className="flex flex-col gap-1.5">
+      <nav aria-label="Primary navigation" className="flex shrink-0 flex-col gap-1.5">
         {menuItems.map(item => {
           const isActive = currentView === item.id;
           return (
@@ -26,14 +24,16 @@ export function Sidebar({ currentView, setView }: { currentView: string, setView
               type="button"
               key={item.id}
               onClick={() => setView(item.id)}
+              onFocus={event => event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' })}
               aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
               title={item.label}
-              className={`flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${
+              className={`hud-nav-button flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${
                 isActive ? 'border-cyan-400/30 bg-cyan-400/10 text-[var(--advis-ink)]' : 'border-transparent text-[var(--advis-muted)] hover:border-cyan-400/15 hover:bg-cyan-400/5 hover:text-[var(--advis-ink)]'
               }`}
             >
               <item.icon size={18} aria-hidden="true" className={isActive ? 'shrink-0 text-cyan-300' : 'shrink-0'} />
-              <span className="text-sm font-medium">{item.label}</span>
+              <span className="text-sm font-medium">{item.mobileLabel}</span>
             </button>
           );
         })}

@@ -20,12 +20,14 @@ import type { GuideId } from './assistant/jarvisGuideModel';
 import { CommandPalette } from './assistant/CommandPalette';
 import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderProposal } from './assistant/missionModel';
 import { Background } from './Background';
+import { HomeHud } from './HomeHud';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { butlerGreeting, localButlerReply } from './assistant/butlerPersona.mjs';
 import { useVoicePlayback } from './assistant/useVoicePlayback';
 import { pronunciationPreviewText, readVoicePreferences, recognitionLocale } from './assistant/voiceModel';
 import { useConsoleAccessibility } from './assistant/consoleAccessibility';
 import './assistant/consoleAccessibility.css';
+import './home-hud.css';
 import { playStateTransitionSound } from './audioEffects';
 import { ViewModal } from './ViewModal';
 import { DeviceNetwork } from './DeviceNetwork';
@@ -778,7 +780,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
       <GestureProvider handTracking={handTracking} isSpatial={!!currentSpatialObject || !!activeLearningSession}>
-        <div ref={containerRef} data-advis-quiet={quiet} data-advis-reduced={reducedMotion} className="advis-console relative w-screen h-dvh overflow-hidden bg-black text-white font-sans selection:bg-cyan-500/30">
+        <div ref={containerRef} data-advis-quiet={quiet} data-advis-reduced={reducedMotion} data-hud-spatial={!!(currentSpatialObject || activeLearningSession)} className="advis-console hud-home relative w-screen h-dvh overflow-hidden bg-black text-white font-sans selection:bg-cyan-500/30">
         {!reducedMotion && <div
           className="pointer-events-none absolute inset-0 z-0 opacity-30 transition-opacity duration-300"
           style={{
@@ -869,19 +871,20 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
 
       {/* UI Layer */}
       <div className="absolute inset-0 z-10 flex flex-col pointer-events-none transition-opacity duration-1000 opacity-100">
+        {!(currentSpatialObject || activeLearningSession) && <HomeHud ownerPaired={ownerWorkspace.paired} />}
         <div className={`transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'opacity-0 pointer-events-none -translate-y-full' : 'opacity-100 translate-y-0'}`}>
           <MobileNav currentView={currentView} setView={setCurrentView} />
         </div>
-        <div className="flex-1 flex min-h-0 overflow-hidden p-3 md:p-6 gap-6 relative mt-28 lg:mt-0">
+        <div className="hud-main-layout flex-1 flex min-h-0 overflow-hidden p-3 md:p-6 gap-6 relative mt-28 lg:mt-0">
           <div className={`hidden lg:block transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'opacity-0 pointer-events-none -translate-x-full' : 'opacity-100 translate-x-0'}`}>
             <Sidebar currentView={currentView} setView={setCurrentView} />
           </div>
           
-          <div className="flex-1 flex min-w-0 justify-center gap-5 lg:justify-between relative">
+          <div className="hud-workspace-layout flex-1 flex min-w-0 justify-center gap-5 lg:justify-between relative">
             <div className={`hidden ${quiet || !workspaceLayout.layout.showSidePanels ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
               <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
-            <div className={`advis-conversation-region w-full min-w-0 max-w-[480px] flex flex-col h-full pb-[240px] md:pb-[224px] transition-[transform,opacity] duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-16 opacity-0 scale-95 pointer-events-none' : 'transform translate-y-0 opacity-100 scale-100 pointer-events-auto'}`}>
+            <div className={`advis-conversation-region hud-chat-region w-full min-w-0 max-w-[480px] flex flex-col h-full pb-[240px] md:pb-[224px] transition-[transform,opacity] duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-16 opacity-0 scale-95 pointer-events-none' : 'transform translate-y-0 opacity-100 scale-100 pointer-events-auto'}`}>
               {workspaceLayout.layout.showConversation ? <ChatPanel messages={messages} systemState={systemState} reducedMotion={reducedMotion} /> :
                 <button type="button" className="self-start rounded-md border border-cyan-400 px-3 py-2 text-cyan-100"
                   onClick={() => workspaceLayout.setLayout({ ...workspaceLayout.layout, showConversation: true })}>Show conversation</button>}
@@ -897,6 +900,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
             onSend={handleSendMessage} 
             systemState={systemState}
             coreStatus={coreStatus}
+            showCoreCaption={!(currentSpatialObject || activeLearningSession)}
             onOpenMissionCenter={() => openMission()}
             onOpenPalette={() => setPaletteOpen(true)}
             draft={draft}

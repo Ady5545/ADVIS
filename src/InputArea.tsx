@@ -2,16 +2,18 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Command, LayoutGrid, Mic, Send, Paperclip, Settings, SlidersHorizontal, Square, X } from 'lucide-react';
 import { SystemState } from './App';
 import { coreStatusText, type CoreStatus } from './useCoreStatus';
+import { HomeCoreStatus } from './HomeHud';
 
 import { HandTrackingData } from './useHandTracking';
 import type { useSpeechRecognition } from './useSpeechRecognition';
 import { BUTLER_TONES, validButlerTone } from './assistant/butlerPersona.mjs';
 import { pronunciationPreviewText, recognitionLocale, type AnswerLength, type VoiceLanguage, type VoicePreferences } from './assistant/voiceModel';
 
-export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, speechError, quiet, onToggleQuiet, canPreviewSpeech, onPreviewSpeech, setView, handTracking }: {
+export function InputArea({ onSend, systemState, coreStatus, showCoreCaption, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, speechError, quiet, onToggleQuiet, canPreviewSpeech, onPreviewSpeech, setView, handTracking }: {
   onSend: (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null) => void, 
   systemState: SystemState,
   coreStatus: CoreStatus,
+  showCoreCaption: boolean,
   onOpenMissionCenter: () => void,
   onOpenPalette: () => void,
   draft: string,
@@ -92,6 +94,7 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
 
   return (
     <div className="advis-composer absolute bottom-3 md:bottom-7 left-1/2 -translate-x-1/2 w-full max-w-[46rem] px-3 md:px-4 pointer-events-auto flex flex-col gap-2 z-20">
+      {showCoreCaption && !quiet && <HomeCoreStatus systemState={systemState} />}
       {attachedFile && (
         <div className="self-start flex items-center gap-2 bg-cyan-950/60 border border-cyan-500/50 rounded-lg px-3 py-1 text-xs font-mono text-cyan-300">
           <Paperclip size={12} />

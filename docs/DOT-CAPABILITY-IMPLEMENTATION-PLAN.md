@@ -88,7 +88,7 @@ Real downloaded-model inference and language-quality benchmarks on owner hardwar
 
 ## Cosmetic continuation: the existing spatial console
 
-The owner authorized publishing this slice and improving its appearance on December 4, 2026. Continue on the existing `feat/local-intelligence-desk` branch. Create another branch only when the owner explicitly requests one.
+The owner authorized publishing this slice and improving its appearance on December 4, 2026. This first cosmetic pass continued on `feat/local-intelligence-desk` and was merged through PR #7. The subsequent [JARVIS home redesign](HOME-HUD-DESIGN.md) continues directly on `main`. Do not create pull requests or another branch unless the owner explicitly requests a change to that workflow.
 
 ### Visual decisions
 
