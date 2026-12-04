@@ -318,3 +318,9 @@ This release does not capture your screen, guide you through other apps, operate
 5. Open **Daily Briefing** to read or hear an on-demand summary with local reminders, decision revisits and imported appointments. The offline save is a manually captured snapshot (up to eight items per section) that replaces the previous one. It works without internet while the app is already loaded, not as an offline app install.
 
 This slice has no live calendar or task connector, unattended external routine actions, push or phone delivery, or multi-device job sync. In-app receipts are not sent notifications. The activity timeline is for this inbox only. On-disk scheduler state belongs to one local process; calendar and offline briefing data belong to the browser profile.
+
+## ADVIS butler personality
+
+**Voice settings → Butler tone** offers Composed, Dry wit (default), and Playful. The choice is stored in this browser and applies to supported local replies and configured model chat. ADVIS greets according to the browser clock when the console opens or a new conversation starts. Replies respect the chosen English, Hindi, or mixed-language setting.
+
+Try **“Hi ADVIS,” “Tell me a joke,” “I had a rough day,”** or **“Do you have feelings?”** These exact social turns work without a model key and never interrupt a reminder or other actual task. Wit is optional and stays out of serious, sensitive, or failed operations. Personality is an expressive interface, not subjective feelings. The greeting is text only on startup; explicitly requested replies use the existing speech preference. No new account, analytics, or persistent emotional profile.

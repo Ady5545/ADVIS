@@ -5,6 +5,7 @@ import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 import { HandTrackingData } from './useHandTracking';
 import type { useSpeechRecognition } from './useSpeechRecognition';
+import { BUTLER_TONES, validButlerTone } from './assistant/butlerPersona.mjs';
 import { pronunciationPreviewText, recognitionLocale, type AnswerLength, type VoiceLanguage, type VoicePreferences } from './assistant/voiceModel';
 
 export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, speechError, quiet, onToggleQuiet, canPreviewSpeech, onPreviewSpeech, setView, handTracking }: {
@@ -200,6 +201,13 @@ export function InputArea({ onSend, systemState, coreStatus, onOpenMissionCenter
               }}>
               <option value="auto">Match reply ({recognitionLocale(voicePrefs)})</option>
               <option value="en-IN">English (India)</option><option value="hi-IN">हिन्दी (भारत)</option>
+            </select></label>
+            <label>Butler tone<select className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.tone ?? 'dry'}
+              onChange={e => {
+                const tone = e.target.value;
+                if (validButlerTone(tone)) { onStopSpeech(); setVoicePrefs({ ...voicePrefs, tone }); }
+              }}>
+              {BUTLER_TONES.map(tone => <option key={tone.value} value={tone.value}>{tone.label}</option>)}
             </select></label>
             <label>Answer length<select aria-label="Answer length" className="mt-1 w-full rounded bg-slate-900 p-1" value={voicePrefs.length}
                onChange={e => setVoicePrefs({ ...voicePrefs, length: e.target.value as AnswerLength })}>

@@ -1,3 +1,4 @@
+import type { ButlerTone } from './butlerPersona.mjs';
 export type RecognitionLanguage = 'en-IN' | 'hi-IN';
 export type VoiceLanguage = RecognitionLanguage | 'mixed';
 export type AnswerLength = 'short' | 'normal' | 'detailed';
@@ -6,6 +7,7 @@ export type VoicePreferences = {
   length: AnswerLength;
   pronunciations: string;
   recognitionLanguage?: RecognitionLanguage;
+  tone?: ButlerTone;
 };
 export const defaultVoicePreferences: VoicePreferences = { language: 'en-IN', length: 'normal', pronunciations: '' };
 
@@ -25,6 +27,7 @@ export function readVoicePreferences(): VoicePreferences {
       language: ['en-IN', 'hi-IN', 'mixed'].includes(v?.language) ? v.language : 'en-IN',
       length: ['short', 'normal', 'detailed'].includes(v?.length) ? v.length : 'normal',
       pronunciations: typeof v?.pronunciations === 'string' ? v.pronunciations.slice(0, 1500) : '',
+      ...(['composed', 'dry', 'playful'].includes(v?.tone) ? { tone: v.tone } : {}),
       ...(isRecognitionLanguage(v?.recognitionLanguage) ? { recognitionLanguage: v.recognitionLanguage } : {}),
     };
   } catch { return { ...defaultVoicePreferences }; }

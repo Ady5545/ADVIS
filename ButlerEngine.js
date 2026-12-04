@@ -2,6 +2,7 @@
 // ADVIS Butler Intelligence Layer
 // Sits above existing intent, spatial, chemistry, memory and execution subsystems.
 
+const { butlerToneInstruction } = require("./src/assistant/butlerPersona.mjs");
 const fs = require("fs");
 const path = require("path");
 
@@ -401,6 +402,9 @@ BUTLER CHARACTER:
 9. For technical, scientific or factual questions, prioritise accuracy over personality. If you do not know, say so plainly.
 10. In casual conversation, remain natural and relaxed while retaining the quiet, attentive Butler character.
 
+TONE (never changes the truth of a reply):
+${butlerToneInstruction(replyPreferences?.tone)}
+
 ${contextSummary}
 `;
 
@@ -487,7 +491,7 @@ ${contextSummary}
   } catch (error) {
     console.error("Butler Core Gemini Error:", error.message || error);
     return {
-      reply: "My cognitive systems are experiencing brief interference.",
+      reply: "I couldn’t get a reply from the model. Try again, or use the local tools in Command Center.",
       mode: mode || "normal",
       status: "error"
     };

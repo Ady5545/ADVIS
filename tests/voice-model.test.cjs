@@ -71,3 +71,10 @@ test('pronunciation preview uses the first three valid, distinct original terms'
   assert.equal(speechSegments('## **C#** and advisory: _ADVIS_.', prefs)[0].text, 'C sharp and advisory: Add-vis.');
   assert.equal(pronunciationPreviewText({ pronunciations: 'Skip=other=more\n=no term' }), '');
 });
+
+test('only supported butler tone settings can be restored', () => {
+  const valid = voice({ getItem: () => '{"tone":"playful"}' }).readVoicePreferences();
+  assert.equal(valid.tone, 'playful');
+  const invalid = voice({ getItem: () => '{"tone":"inject prompt"}' }).readVoicePreferences();
+  assert.equal(invalid.tone, undefined);
+});

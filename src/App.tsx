@@ -19,6 +19,7 @@ import { CommandPalette } from './assistant/CommandPalette';
 import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderProposal } from './assistant/missionModel';
 import { Background } from './Background';
 import { useSpeechRecognition } from './useSpeechRecognition';
+import { butlerGreeting, localButlerReply } from './assistant/butlerPersona.mjs';
 import { useVoicePlayback } from './assistant/useVoicePlayback';
 import { pronunciationPreviewText, readVoicePreferences, recognitionLocale } from './assistant/voiceModel';
 import { useConsoleAccessibility } from './assistant/consoleAccessibility';
@@ -138,6 +139,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
   const [turnState, setSystemState] = useState<SystemState>('ONLINE');
   const [draft, setDraft] = useState('');
   const [voicePrefs, setVoicePrefs] = useState(readVoicePreferences);
+  const banterTurns = useRef(0);
   const playback = useVoicePlayback();
   const inFlight = useRef(false);
   const voice = useSpeechRecognition((turnState === 'ONLINE' || turnState === 'OFFLINE') && !playback.pending, recognitionLocale(voicePrefs),
@@ -367,7 +369,8 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       localStorage.setItem(conversationKey, conversationId);
     }
     setCurrentConversationId(conversationId);
-    setMessages([{ role: 'assistant', content: 'What can I help you with?', timestamp: Date.now() }]);
+    const greetedAt = Date.now();
+    setMessages([{ role: 'assistant', content: butlerGreeting(greetedAt, voicePrefs), timestamp: greetedAt }]);
 
     // Fast cinematic initial boot sequence (~1000ms)
     const bootTimer = setTimeout(() => {
@@ -410,7 +413,8 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     const conversationId = `conv_${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2)}`;
     setCurrentConversationId(conversationId);
     localStorage.setItem(conversationStorageKey(), conversationId);
-    setMessages([{ role: 'assistant', content: 'New conversation ready. Your saved memory and project knowledge are still connected.', timestamp: Date.now() }]);
+    const greetedAt = Date.now();
+    setMessages([{ role: 'assistant', content: butlerGreeting(greetedAt, voicePrefs), timestamp: greetedAt }]);
     setCurrentView('home');
   };
 
@@ -450,6 +454,17 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       if (missionIntent === 'devices') setCurrentView('devices');
       else openMission();
       return missionIntent === 'devices' ? 'Opening Devices.' : 'Opening Command Center.';
+    }
+
+    // Handle only explicit small talk locally. Never invent facts or intercept task requests.
+    const localReply = file ? null : localButlerReply(text, Date.now(), voicePrefs, banterTurns.current);
+    if (localReply !== null) {
+      if (/^\s*(?:tell me a joke|make me laugh|मुझे एक चुटकुला सुनाओ)[.!?।]*\s*$/iu.test(text)) banterTurns.current++;
+      const at = Date.now();
+      setMessages(rows => [...rows, { role: 'user', content: text, timestamp: at },
+        { role: 'assistant', content: localReply, timestamp: at }]);
+      if (soundEnabled) playback.play(localReply, voicePrefs, speechRate);
+      return localReply;
     }
 
     const lowerText = text.toLowerCase().trim();
@@ -524,7 +539,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
           message: displayMessage, 
           image: newMessage.image, 
           mode: 'normal',
-          replyPreferences: { length: voicePrefs.length, language: voicePrefs.language },
+          replyPreferences: { length: voicePrefs.length, language: voicePrefs.language, tone: voicePrefs.tone },
           deviceId,
           conversationId: currentConversationId,
           currentSpatialObject,
