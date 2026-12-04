@@ -8,6 +8,8 @@ import { PromptTemplates } from './PromptTemplates';
 import { CalendarPreview } from './CalendarPreview';
 import { DailyBrief } from './DailyBrief';
 import { ResearchDesk } from './ResearchDesk';
+import { IntelligenceDesk } from './IntelligenceDesk';
+import type { IntelligenceDraft } from './intelligenceDeskModel';
 import { SourceCollections } from './SourceCollections';
 import { TextUtility } from './TextUtility';
 import { JarvisGuidePanel } from './JarvisGuidePanel';
@@ -19,20 +21,21 @@ import {
   type Briefing, type Reminder, type ReminderProposal, type Repeat,
 } from './missionModel';
 
-const control = 'rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-2 text-sm text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
-const input = 'min-h-10 w-full rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
+const control = 'advis-control min-h-11 rounded-lg border border-cyan-400/40 bg-cyan-950/30 px-3 py-2 text-sm text-cyan-100 hover:bg-cyan-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
+const input = 'advis-field min-h-10 w-full rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
 const date = (value: string | number) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
 const repeatLabel = (repeat: Repeat) => typeof repeat === 'object' ? 'Every ' + repeat.everyDays + ' days' :
   ({ daily: 'Daily', weekdays: 'Weekdays', monthly: 'Monthly' })[repeat];
 
-export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, guideRequest, researchDraft, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
+export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft, onUseDraft, section, guideRequest, researchDraft, intelligenceDraft, ownerPaired, recallDraft, pairingError, onLock, layoutSettings }: {
   open: boolean; onOpen: () => void; onClose: () => void; onDevices: () => void;
   reminderDraft: (ReminderProposal & { request: string }) | null;
   onUseDraft: (text: string) => void;
   section: string | null;
   guideRequest: { id: GuideId | null } | null;
   researchDraft: { query: string } | null;
+  intelligenceDraft: IntelligenceDraft | null;
   ownerPaired: boolean;
   recallDraft: { wording: string } | null;
   pairingError?: string;
@@ -203,7 +206,7 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
   const itemOrder = [...reminders].sort((a, b) => Number(a.handledAt !== null) - Number(b.handledAt !== null) || a.dueAt - b.dueAt);
   return <>
     {!open && dueItems.length > 0 && <button type="button" onClick={onOpen}
-      className="fixed right-3 top-16 z-30 flex items-center gap-2 rounded-lg border border-amber-300/50 bg-slate-950 px-3 py-2 text-sm text-amber-100">
+      className="advis-reminder-alert fixed right-3 top-28 z-30 flex min-h-11 items-center gap-2 rounded-lg border border-amber-300/50 bg-slate-950 px-3 py-2 text-sm text-amber-100 lg:top-16">
       <Bell size={15} aria-hidden="true" /> {dueItems.length === 1 ? '1 reminder due' : dueItems.length + ' reminders due'}
     </button>}
     <dialog ref={dialog} onClose={onClose} onCancel={event => {
@@ -212,20 +215,21 @@ export function MissionCenter({ open, onOpen, onClose, onDevices, reminderDraft,
         dispatchGuide({ type: 'stop' });
       }
     }} aria-labelledby="mission-title"
-      className="fixed m-auto max-h-[90dvh] w-[min(96vw,62rem)] max-w-none overflow-auto rounded-2xl border border-cyan-500/50 bg-slate-950 p-0 text-slate-100 shadow-2xl backdrop:bg-black/70">
-      <div className="border-b border-cyan-800 bg-slate-950/95 px-4 py-4 sm:px-6">
+      className="advis-mission custom-scrollbar fixed m-auto max-h-[92dvh] w-[min(96vw,64rem)] max-w-none overflow-auto rounded-2xl border p-0 text-slate-100 shadow-2xl backdrop:bg-black/75">
+      <div className="advis-mission-heading border-b px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="mission-title" className="m-0 text-2xl font-semibold tracking-tight text-cyan-100">Command Center</h2>
-            <p className="mt-1 text-sm text-slate-300">Your schedule, briefings, timers and enrolled devices.</p>
+            <h2 id="mission-title" className="m-0 text-2xl font-semibold tracking-tight text-cyan-50 sm:text-[28px]">Command Center</h2>
+            <p className="mt-1 text-sm text-slate-300">Local intelligence, research and your everyday tools.</p>
           </div>
           <button type="button" aria-label="Close Command Center" onClick={onClose} className={control}><X size={18} /></button>
         </div>
       </div>
+      <IntelligenceDesk open={open} ownerPaired={ownerPaired} requested={section === 'intelligence'} draft={intelligenceDraft} />
       <JarvisGuidePanel state={guidance} dispatch={dispatchGuide} onShowTarget={showGuideTarget}
         reading={speaking === 'guide'} onReadStep={speechAvailable ? text => speak('guide', text) : undefined} />
       <JarvisTargetPointer rootRef={dialog} target={open ? currentGuideTarget : null} />
-      <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2">
+      <div className="advis-tool-grid grid gap-4 p-4 sm:gap-5 sm:p-6 md:grid-cols-2">
         <section id="mission-jump-reminders" tabIndex={-1} aria-labelledby="mission-reminders" className="min-w-0 rounded-xl border border-slate-700 p-4">
           <h3 id="mission-reminders" className="mb-2 flex items-center gap-2 text-base font-semibold"><Bell size={17} className="text-cyan-300" /> Reminders</h3>
           <p className="mb-3 text-sm text-slate-300">Saved in this browser. Overdue reminders appear when you reopen ADVIS; no background notifications yet.</p>

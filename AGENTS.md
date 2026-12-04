@@ -1,5 +1,8 @@
 # ADVIS (Ady's Virtual Intelligence System) - Spatial AI Operating System
 
+## DEVELOPMENT WORKFLOW
+Continue on the current branch. Create a new branch only when the owner explicitly requests one.
+
 ## PRIMARY PHILOSOPHY
 ADVIS is NOT a chatbot, a Three.js demo, a hologram viewer, or a collection of widgets.
 ADVIS IS a Spatial AI Operating System.

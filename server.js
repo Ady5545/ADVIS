@@ -24,13 +24,17 @@ const { privateSchedulerRouter } = require("./src/assistant/privateSchedulerRout
 const { createPrivateScheduler } = require("./src/assistant/privateScheduler.cjs");
 const { createLocalOwnerWorkspace, ownerWorkspaceRouter } = require("./src/assistant/localOwnerWorkspace.cjs");
 const { selectOwnerContext } = require("./src/assistant/ownerContext.cjs");
+const { localIntelligenceRouter } = require("./src/assistant/localIntelligenceRouter.cjs");
 
-async function createApp({ privateScheduler = null, ownerWorkspace = null, serveBuilt = false, dataDirectory = null } = {}) {
+async function createApp({ privateScheduler = null, ownerWorkspace = null, serveBuilt = false, dataDirectory = null, localIntelligenceProvider } = {}) {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
   app.use('/api/owner', ownerWorkspaceRouter(ownerWorkspace));
   app.use('/api/private/scheduler', privateSchedulerRouter(privateScheduler, req => ownerWorkspace?.authorize(req)));
+  app.use('/api/private/intelligence', localIntelligenceRouter({
+    authorize: req => Boolean(ownerWorkspace?.authorize(req)), provider: localIntelligenceProvider,
+  }));
   // Never parse a public browser's private-data request or fetch owner cloud state for it.
   const ownerRoutes = ["/api/memory", "/api/projects", "/api/history", "/api/advis", "/api/jarvis"];
   app.use(ownerRoutes, (req, res, next) => {

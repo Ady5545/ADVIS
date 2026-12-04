@@ -4,25 +4,15 @@ import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 function Panel({ title, children }: { title: string, children: React.ReactNode }) {
   return (
-    <div className="relative bg-black/30 backdrop-blur-xl border border-cyan-500/30 rounded-xl p-5 pointer-events-auto shadow-[0_0_30px_rgba(0,255,255,0.08)] w-64 overflow-hidden group">
-      <div className="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      <div className="absolute top-0 right-0 w-2 h-2 border-t-2 border-r-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      <div className="absolute bottom-0 left-0 w-2 h-2 border-b-2 border-l-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      <div className="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 border-cyan-400 group-hover:border-cyan-300 transition-colors" />
-      
-      <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent opacity-50" />
-      
-      <div className="flex items-center gap-2 mb-4">
-        <div className="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(34,211,238,1)]" />
-        <div className="text-[11px] text-cyan-300 font-mono tracking-[0.2em] uppercase font-semibold">{title}</div>
+    <section aria-label={title} className="w-60 overflow-hidden rounded-xl border border-[var(--advis-line)] bg-[var(--advis-surface)] p-4 text-[var(--advis-ink)] pointer-events-auto">
+      <div className="mb-4 flex items-center gap-2">
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
+        <h2 className="text-xs font-semibold text-[var(--advis-ink)]">{title}</h2>
       </div>
-      
-      <div className="relative z-10">
+      <div className="min-w-0">
         {children}
       </div>
-      
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,255,0.03)_1px,transparent_1px)] bg-[size:10px_10px] pointer-events-none" />
-    </div>
+    </section>
   );
 }
 
@@ -126,30 +116,30 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
 
   if (side === 'left') {
     return (
-      <div className="flex flex-col gap-6 z-10 shrink-0">
+      <div className="flex flex-col gap-4 z-10 shrink-0">
         <Panel title="Core Processing">
           <div className="flex flex-col gap-4">
             <div>
-              <div className="flex justify-between text-[10px] text-cyan-200 font-mono mb-1.5 tracking-wider">
-                <span>AI MODEL</span>
-                <span className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-300"}>{coreStatusText[coreStatus]}</span>
+              <div className="grid gap-1 text-xs leading-relaxed">
+                <span className="text-[var(--advis-muted)]">AI model</span>
+                <span className={coreStatus === 'configured' ? "text-cyan-200" : "text-amber-200"}>{coreStatusText[coreStatus]}</span>
               </div>
             </div>
             
             <div>
-              <div className="flex justify-between text-[10px] text-cyan-200 font-mono mb-1.5 tracking-wider">
-                <span>BROWSER HEAP</span>
-                <span className="text-cyan-400">{memUsage === null ? 'UNAVAILABLE' : memUsage + '%'}</span>
+              <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                <span className="text-[var(--advis-muted)]">Browser heap</span>
+                <span className="font-mono text-[11px] tabular-nums text-[var(--advis-ink)]">{memUsage === null ? 'UNAVAILABLE' : memUsage + '%'}</span>
               </div>
-              {memUsage !== null && <div className="h-1.5 bg-cyan-950/50 rounded-full overflow-hidden border border-cyan-500/20">
-                <div className="h-full bg-cyan-400 transition-[width] motion-reduce:transition-none" style={{ width: `${memUsage}%` }} />
+              {memUsage !== null && <div className="h-1.5 overflow-hidden rounded-full bg-cyan-400/10">
+                <div className="h-full rounded-full bg-cyan-300/80 transition-[width] motion-reduce:transition-none" style={{ width: `${memUsage}%` }} />
               </div>}
             </div>
             
-            <div className="pt-2 border-t border-cyan-500/20">
-               <div className="flex justify-between text-[10px] text-cyan-200 font-mono tracking-wider">
-                 <span>MIC PERMISSION</span>
-                 <span className={micStatus === 'ALLOWED' ? "text-green-400" : micStatus === 'DENIED' ? "text-red-400" : "text-yellow-400"}>
+            <div className="border-t border-[var(--advis-line)] pt-3">
+               <div className="flex items-center justify-between gap-2 text-xs">
+                 <span className="text-[var(--advis-muted)]">Mic permission</span>
+                 <span className={'font-mono text-[11px] ' + (micStatus === 'ALLOWED' ? "text-emerald-300" : micStatus === 'DENIED' ? "text-red-300" : "text-amber-200")}>
                    {micStatus}
                  </span>
                </div>
@@ -165,16 +155,16 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
   }
 
   return (
-    <div className="flex flex-col gap-6 z-10 shrink-0">
+    <div className="flex flex-col gap-4 z-10 shrink-0">
       <Panel title="Chronos Sync">
         <div className="flex flex-col items-center py-2">
-          <div className="text-4xl text-white font-mono tracking-widest drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+          <div className="font-mono text-[32px] leading-none tracking-[0.08em] tabular-nums text-[var(--advis-ink)]">
             {time.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' })}
           </div>
-          <div className="text-sm text-cyan-400 font-mono tracking-[0.3em] mt-1">
+          <div className="mt-2 font-mono text-xs tracking-[0.16em] tabular-nums text-cyan-300">
             {time.getSeconds().toString().padStart(2, '0')}
           </div>
-          <div className="text-[10px] text-cyan-500/70 font-mono tracking-widest mt-3 uppercase border-t border-cyan-500/20 pt-2 w-full text-center">
+          <div className="mt-3 w-full border-t border-[var(--advis-line)] pt-3 text-center text-[11px] leading-relaxed text-[var(--advis-muted)]">
             {time.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
           </div>
         </div>
@@ -182,26 +172,26 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
 
       <Panel title="System Status">
         <div className="flex flex-col gap-3 py-1">
-          <div className="flex items-center justify-between text-[10px] font-mono tracking-wider">
-            <span className="text-cyan-500/80">FRAMEWORK</span>
-            <span className="text-cyan-200 truncate max-w-[100px] text-right" title={navigator.platform}>
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="text-[var(--advis-muted)]">Framework</span>
+            <span className="max-w-[115px] truncate text-right font-mono text-[11px] text-[var(--advis-ink)]" title={navigator.platform}>
               {/* @ts-ignore */}
               {navigator.userAgentData?.platform || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 0 ? 'iPad' : navigator.platform === 'MacIntel' ? 'macOS (ARM/x86)' : navigator.platform)}
             </span>
           </div>
-          <div className="flex items-center justify-between text-[10px] font-mono tracking-wider">
-            <span className="text-cyan-500/80">BROWSER</span>
-            <span className="text-cyan-200 truncate max-w-[100px] text-right">{browserInfo}</span>
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="text-[var(--advis-muted)]">Browser</span>
+            <span className="max-w-[115px] truncate text-right font-mono text-[11px] text-[var(--advis-ink)]">{browserInfo}</span>
           </div>
-          <div className="flex items-center justify-between text-[10px] font-mono tracking-wider">
-            <span className="text-cyan-500/80">COORDINATES</span>
-            <span className="text-cyan-200">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+            <span className="text-[var(--advis-muted)]">Coordinates</span>
+            <span className="font-mono text-[11px] tabular-nums text-[var(--advis-ink)]">
               {coords ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : 'LOCATING...'}
             </span>
           </div>
-          <div className="flex items-center justify-between text-[10px] font-mono tracking-wider">
-            <span className="text-cyan-500/80">LOCAL TEMP</span>
-            <span className="text-cyan-200">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="text-[var(--advis-muted)]">Local temp</span>
+            <span className="font-mono text-[11px] tabular-nums text-[var(--advis-ink)]">
               {temp !== null ? `${Math.round(temp)}°C` : 'SENSING...'}
             </span>
           </div>
@@ -209,37 +199,27 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
       </Panel>
       
       <Panel title="Energy Matrix">
-        <div className="relative w-32 h-32 mx-auto my-2">
-          {/* Decorative outer ring */}
-          <div className="absolute inset-0 rounded-full border border-cyan-500/10 animate-[spin_10s_linear_infinite]" />
-          <div className="absolute inset-2 rounded-full border border-cyan-500/20 border-dashed animate-[spin_15s_linear_infinite_reverse]" />
-          
-          <svg className="w-full h-full transform -rotate-90">
-            <circle cx="64" cy="64" r="50" fill="none" stroke="rgba(0,255,255,0.05)" strokeWidth="6" />
+        <div className="relative mx-auto my-1 h-28 w-28">
+          <svg aria-hidden="true" viewBox="0 0 128 128" className="h-full w-full -rotate-90">
+            <circle cx="64" cy="64" r="50" fill="none" stroke="var(--advis-line)" strokeWidth="5" />
             <circle 
               cx="64" 
               cy="64" 
               r="50" 
               fill="none" 
-              stroke="url(#gradient)" 
-              strokeWidth="6" 
+              stroke={isCharging ? '#72d3ad' : 'var(--primary)'}
+              strokeWidth="5"
               strokeDasharray="314.15" 
               strokeDashoffset={314.15 - (314.15 * batteryLevel) / 100} 
               strokeLinecap="round"
-              className="drop-shadow-[0_0_8px_rgba(0,255,255,0.8)] transition-all duration-1000" 
+              className="transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none"
             />
-            <defs>
-              <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={isCharging ? "#4ade80" : "#00ffff"} />
-                <stop offset="100%" stopColor={isCharging ? "#22c55e" : "#0066ff"} />
-              </linearGradient>
-            </defs>
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-2xl text-white font-mono drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">
-              {Math.round(batteryLevel)}<span className="text-sm text-cyan-400">%</span>
+            <span className="font-mono text-2xl tabular-nums text-[var(--advis-ink)]">
+              {Math.round(batteryLevel)}<span className="text-sm text-[var(--advis-muted)]">%</span>
             </span>
-            <span className="text-[8px] text-cyan-500 font-mono tracking-widest mt-1">
+            <span className="mt-1 text-[11px] text-[var(--advis-muted)]">
               {isCharging ? 'CHARGING' : 'CAPACITY'}
             </span>
           </div>

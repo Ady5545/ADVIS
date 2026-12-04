@@ -3,7 +3,7 @@ const secretPattern = /^[A-Za-z0-9_-]{43}$/;
 let session = '';
 
 export function ownerWorkspaceFetch(path: string, init: RequestInit = {}) {
-  if (!/^\/api\/(?:owner|memory|projects|history|advis|jarvis|private\/scheduler)(?:[/?]|$)/.test(path)) {
+  if (!/^\/api\/(?:owner|memory|projects|history|advis|jarvis|private\/(?:scheduler|intelligence))(?:[/?]|$)/.test(path)) {
     throw new Error('Not an owner workspace endpoint.');
   }
   const headers = new Headers(init.headers);
