@@ -69,3 +69,10 @@ This is sample data, not real Admission Pitara analytics. Use an actual aggregat
 ### Verification of the web milestone
 
 - Production build and all 37 automated tests passed. Chromium verified reminder creation and reload persistence, aggregate traffic import and comparison, and the handoff to Devices at a mobile viewport. The test traffic snapshot was synthetic. No desktop device was enrolled or controlled, and no existing API route was changed.
+
+## Desktop readiness increment
+
+- The selected device now shows a preflight result for desktop agent, browser-only sharing, missing host setup, stale directory, offline device, or existing session. The browser does not grant laptop permissions or mark a session live without a stream.
+- Valid empty directory and command lists no longer look like malformed responses. The preflight does not change enrollment, OS capture, input capabilities, or the server’s authorization rules.
+- The supported installer and the attended session still need a real Mac and a second controller. No live session was initiated during this change.
+- The broader [100-feature backlog](./100-JARVIS-FEATURES.md) ranks the voice, traffic briefing, device, memory, and approval milestones.
