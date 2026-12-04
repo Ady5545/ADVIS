@@ -9,6 +9,152 @@
 - **One assistant, multiple surfaces.** Keep the orb, composer and Command Center coherent. Use shared data and capability contracts rather than adding a screen for every feature. The model can propose an action; only deterministic capability, scope and confirmation checks can execute it. Never give providers broad access or give the model arbitrary desktop or shell permissions.
 - **Known baseline:** React/TypeScript web, Express Core, existing Electron packaging and device flows, existing mobile API and Android client. Command Center already has browser-local reminders, aggregate report import and Devices readiness. These do not prove background reminders, live traffic, production desktop pairing, phone calls or full cross-device sync. See the [previous implementation plan](./PERSONAL-ASSISTANT-IMPLEMENTATION.md) and [100-feature backlog](./100-JARVIS-FEATURES.md).
 
+## Equal implementation batches
+
+The plan is split into **7 batches of 13 items**: all **87 requested features** plus the **4 phone milestones**. Every item appears once. Batch size is equal by item count, not by engineering time; a real-device or telecom validation can take longer than a local UI change. Existing work counts toward its assigned batch and does not get redone.
+
+**Built** means the listed scope works, not that a local feature is deployed or synced. **Partial** means there is a working or existing slice but the listed completion work remains. **Planned** means the full feature has not been verified; an existing scaffold is not a delivered feature. Use the gates below in sequence for shared dependencies. Independent items can be prepared early, but a live integration never skips its privacy, consent, or real-device gate. After this split, pick up Batch 1’s unfinished work and continue using the same 13-item ledger.
+
+### Batch 1: Voice, composer and accessibility
+
+| Item | Feature | Status | Current scope or next check |
+| --- | --- | --- | --- |
+| V1 | Interrupt speech | Partial | Stop and retake a turn work in browser fixtures; verify real audio. |
+| V2 | Voice states | Partial | Web states exist; verify real audio, network and device transitions. |
+| V3 | Opt-in wake word | Partial | Foreground browser dictation creates a draft; no unattended or hands-free submission. |
+| V4 | Text fallback | Built | Denied or unsupported mic preserves the browser draft and attachment. |
+| V5 | English, Hindi and mixed voice | Partial | Script-aware playback exists; test real voices and automatic language switching. |
+| V6 | Answer length | Partial | Web options reach the model request; verify configured model output. |
+| V7 | Pronunciation settings | Partial | Browser-local mappings work with test playback; verify actual pronunciations. |
+| 81 | Command palette | Built | Searchable navigation-only web palette. |
+| 83 | Core orb feedback | Partial | Basic voice and request states are wired; remove or label decorative samples. |
+| 85 | Pinned commands | Built | Pins persist in the browser palette. |
+| 86 | Quiet layout | Planned | Build high-contrast, low-distraction mode. |
+| 88 | Keyboard-first controls | Partial | Composer and palette work by keyboard; audit the remaining surfaces. |
+| 89 | Reduced motion | Planned | Apply and verify reduced-motion behavior across the full UI. |
+
+**Exit gate:** A new voice and text turn works in supported browsers with no account, real microphone/playback confirmation, and keyboard/reduced-motion checks; unsupported behavior stays labeled.
+
+### Batch 2: Accountless workspace, memory and local continuity
+
+| Item | Feature | Status | Current scope or next check |
+| --- | --- | --- | --- |
+| 18 | Timers and stopwatch | Built | Named countdowns and stopwatch recover from browser refresh. |
+| 21 | Explicit recall | Planned | Ship and verify explicit save of original wording and date in the correct scope. |
+| 22 | Memory editor | Planned | Verify owner-scoped review, edits and deletion before promoting existing memory tooling. |
+| 23 | Memory provenance | Planned | Connect recalled entries to authorized sources. |
+| 24 | Project-scoped context | Planned | Enforce project boundaries before retrieval. |
+| 25 | Private conversation mode | Planned | Exclude private turns from durable history, recall and sync. |
+| 26 | Decision journal | Built | Record decision, reason and revisit date locally. |
+| 27 | Preference expiry | Planned | Add effective dates and distinguish session-only preferences. |
+| 28 | Conflicting memories | Planned | Ask which version is current. |
+| 29 | Context preview | Planned | Show selected context and allow exclusion. |
+| 30 | Memory export | Planned | Export readable owner-scoped data. |
+| 79 | Shared-device guest mode | Planned | Use isolated guest state with no access to private records. |
+| 87 | Saved workspace layouts | Planned | Save visible panels per workspace without leaking private data. |
+
+**Exit gate:** Finish the owner-only workspace foundation and device-pairing boundary without a login screen. Verify public visitors, guests, private turns and different projects cannot retrieve one another’s data.
+
+### Batch 3: Reminders, routines and calendar
+
+| Item | Feature | Status | Current scope or next check |
+| --- | --- | --- | --- |
+| 11 | Natural-language reminders | Partial | English examples become editable drafts; expand parsing and timezone handling. |
+| 12 | Recurring reminders | Partial | Local daily, weekdays, monthly and every-N-days rules exist; fixed-zone persistence is pending. |
+| 13 | Morning briefing | Partial | On-demand local summary exists; no calendar/tasks or automatic delivery. |
+| 14 | Nightly wrap-up | Partial | On-demand local wrap-up exists; no scheduled run. |
+| 15 | Snooze with context | Partial | Browser snooze retains wording and recurrence; linked records and cross-device handling remain. |
+| 16 | Scheduled inbox | Partial | Private local one-offs have durable receipts; full job states and integrations remain. |
+| 17 | Quiet hours | Partial | Private worker has host-local quiet hours; extend to real notification channels once available. |
+| 19 | Routine builder | Planned | Start with approved, non-destructive actions and receipts. |
+| 20 | Pause-all switch | Partial | Pauses private inbox jobs; unify with routines once they exist. |
+| 41 | Calendar preview | Planned | Connect a scoped calendar and flag overlaps. |
+| 50 | Connection dashboard | Planned | Show scopes, last successful refresh, and disconnect controls. |
+| 77 | Offline essentials | Partial | Local timer/reminder tools work without a model; offline cold start and saved briefs remain. |
+| 82 | Activity timeline | Partial | Local scheduler receipts exist; a broader action and approval timeline remains. |
+
+**Exit gate:** Use the accountless workspace boundary from Batch 2; verify recurrence, quiet hours, restart and duplicate suppression. Connect calendar only with authorized access and scope. Do not report an in-app receipt as a sent notification.
+
+### Batch 4: Research, source evidence and meeting prep
+
+| Item | Feature | Status | Current scope or next check |
+| --- | --- | --- | --- |
+| 31 | Source-backed answers | Planned | Attach dated supporting evidence to external claims. |
+| 32 | Project search | Planned | Index and search authorized project records only. |
+| 33 | PDF question answering | Planned | Return page references and uncertainty where needed. |
+| 34 | Document diffs | Planned | Compare explicitly selected versions. |
+| 35 | Image understanding | Partial | Existing model upload path is not verified end to end for this feature. |
+| 36 | Meeting-note synthesis | Planned | Extract decisions, open questions and action items. |
+| 37 | Comparisons | Planned | Show decision criteria, tradeoffs and evidence-backed recommendations. |
+| 38 | Research watchlist | Planned | Notify on substantive verified changes only. |
+| 39 | Saved source collections | Built | Browser-local project labels, links and notes, with no automatic fetching. |
+| 40 | Offline file lookup | Planned | Use an explicitly authorized offline index. |
+| 42 | Meeting prep | Planned | Use the authorized calendar from Batch 3 and evidence from this batch. |
+| 44 | Task extraction | Planned | Draft proposed tasks without writing or sending them. |
+| 84 | Context cards | Planned | Show dates, sources and next actions beside replies. |
+
+**Exit gate:** Use authorized project data and show provenance and failures. Start with fixtures and locally selected files; do not give sources permission to initiate actions.
+
+### Batch 5: Admission Pitara operations and reporting
+
+| Item | Feature | Status | Current scope or next check |
+| --- | --- | --- | --- |
+| 45 | Task reconciliation | Planned | Flag duplicate task candidates; do not auto-merge. |
+| 47 | File handoff | Planned | Package results and the permitted supporting sources. |
+| 51 | Live traffic brief | Partial | Imported reports work; verified live integration is still required. |
+| 52 | Freshness and metric labels | Partial | Imports show source, observation time and visitors vs sessions; verify live metadata. |
+| 53 | Traffic anomalies | Planned | Compare equivalent windows with data-volume thresholds. |
+| 54 | Acquisition breakdown | Planned | Read aggregate acquisition sources from verified inputs. |
+| 55 | Top-page brief | Planned | Compare aggregate page performance. |
+| 56 | Inquiry funnel | Planned | Report only measured aggregate funnel stages. |
+| 57 | Form outage alert | Planned | Verify outages through an approved health path, not by generating leads. |
+| 58 | Campaign digest | Planned | Use approved campaign tags and measured inquiry outcomes. |
+| 59 | Admissions deadline watch | Planned | Track named authoritative sources and material changes. |
+| 60 | Weekly operator report | Planned | Report verified metrics and next actions through the private inbox. |
+| 90 | Accessible notifications | Planned | Offer visual, spoken or silent delivery per category. |
+
+**Exit gate:** Verify a known live analytics window and metric definition using read-only aggregate access. Fixture or imported data never counts as live verification. No production test leads.
+
+### Batch 6: Desktop, attended sessions and continuity
+
+| Item | Feature | Status | Current scope or next check |
+| --- | --- | --- | --- |
+| 61 | Signed laptop installer | Partial | Packaging exists; signed install and upgrade are not verified. |
+| 62 | Device readiness check | Partial | Web readiness checks exist; verify with actual devices. |
+| 63 | Private device list | Partial | Existing directory is available; verify end-to-end owner isolation and presence. |
+| 64 | Host-approved session | Planned | Verify the host can approve and select the shared display. |
+| 65 | Visible view-only mode | Planned | Verify capture without an input grant. |
+| 66 | Separate control grant | Planned | Verify separate host-approved input and Stop on both ends. |
+| 67 | Connection quality indicator | Planned | Use measured session quality. |
+| 68 | Session timeout | Planned | Require fresh approval after idle or disconnect. |
+| 69 | Device revocation | Planned | Invalidate the device and outstanding sessions. |
+| 70 | Session history | Planned | Save minimal session metadata without video. |
+| 71 | Continue on another device | Planned | Reconcile conversation state across owner-paired devices. |
+| 72 | Consistent capability labels | Planned | Use the same availability and action states on every client. |
+| 80 | Device sync status | Planned | Distinguish local-only, queued, synced and blocked. |
+
+**Exit gate:** Requires Batch 2 private pairing and a signed supported laptop plus a second paired client. Test denial, view only, separate input approval, Stop, timeouts and revocation on real hardware. No unattended control.
+
+### Batch 7: Mobile workbench and phone calling
+
+| Item | Feature | Status | Current scope or next check |
+| --- | --- | --- | --- |
+| 43 | Reply drafts | Planned | Draft messages for review without sending. |
+| 46 | Clipboard utility | Partial | User-pasted text formatting works; summarize and translate remain. |
+| 48 | Workspace launcher | Planned | Open only owner-selected documents and pages. |
+| 49 | Reusable templates | Built | Saved web templates load into a draft without sending. |
+| 73 | Device-aware routing | Planned | Deliver only to selected paired devices with explicit fallback. |
+| 74 | Android quick action | Planned | Add and test a supported platform shortcut. |
+| 75 | Small-screen glance view | Planned | Show the briefing headline, task and next reminder. |
+| 76 | Resume interrupted drafts | Partial | Draft is preserved during active browser use and mic errors; durable recovery remains. |
+| 78 | Per-device microphone preference | Planned | Set and verify distinct microphone choices on each supported device. |
+| G0 | Phone simulation | Built | Offline test harness only. Cannot dial or contact anyone. |
+| G1 | Approved owner test call | Planned | Configure one verified destination and test a short announcement after approval. |
+| G2 | Opt-in routine calls | Planned | Use approved jobs, quiet hours and duplicate suppression. |
+| G3 | Two-way phone conversation | Planned | Validate interactive audio, interruption, and consent on the chosen transport. |
+
+**Exit gate:** Finish device routing using verified Batch 6 pairing. After local G0, obtain a configured telecom or SIP connection and an approved, verified owner destination before G1; G2 follows G1 and the scheduler, and G3 follows a stable G2.
+
 ## Workstreams and release gates
 
 IDs below follow the request; voice uses V1–V7 to disambiguate its repeated numbering. Entries are backlog unless confirmed above or in the implementation record.
@@ -107,7 +253,7 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 - `JobSpec` / `JobRun`: timezone/rule, missed-run policy, delivery preference, source links, consent scope, lease and retry policy; unique occurrence ID. The quiet-hour and pause checks are authoritative at dispatch, not solely in the client.
 - `MemoryEntry` / `EvidenceRef`: normalized scope, wording, source kind, original locator, created/updated/expiry dates, revision. `CapabilityStatus`: unsupported, disabled, requires setup, available, degraded or offline, with a reason, safe remedy and verification time.
 - `AnalyticsSnapshot`: aggregate site, source, metric, observation timestamp, timezone, window and optional equivalent comparison plus quality status. `DeviceGrant`: paired installation, scope, host approval, expiry, revocation timestamp. Never include raw secrets, screen data or sensitive report details in health endpoints.
-- **Sequence:** A first. B and C can share persistence design and run separately from D; C's privacy gates are predecessors of sync and broader retrieval. E needs source verification, F needs paired isolation and real hardware, G0 can be built in parallel without real calls. G1/G2 depend on private capability checks and G2 on the B scheduler. G3 depends on G1–G2, a real-time media host and verified reliable voice.
+- **Sequence:** Use the [equal implementation batches](#equal-implementation-batches) as the execution order. The lettered workstreams describe technical acceptance, not additional batches. Private workspace isolation precedes sync and wider retrieval; Admission Pitara needs verified sources; laptop sessions need real hardware. Phone G0 can run in simulation, while G1–G3 retain the live approval, scheduler, and media gates.
 - **Release:** favor small reversible increments. Use fixtures in CI, environment-specific feature flags defaulting off for new external effects, and write local/hosted/hardware verification separately. Do not run live requests against unrelated projects or assume deployment follows a commit; verify release state independently. Roll back by disabling the new capability first and retaining readable local data on compatible schema versions.
 
 ## First web implementation
@@ -120,7 +266,7 @@ IDs below follow the request; voice uses V1–V7 to disambiguate its repeated nu
 
 - Type or dictate and submit a command such as “remind me tomorrow at 7 pm to Check Admission Pitara” or “remind me to stretch in 20 minutes.” ADVIS opens an editable browser-local draft without calling the model. “At seven” requires AM or PM; unsupported or invalid dates require manual correction. Confirming is the only step that saves.
 - Reminder forms support once, daily, weekdays, monthly and every N days. Marking an occurrence done finds the next applicable time, skipping missed occurrences. A 10-minute snooze retains the title, original wording and repeat anchor. Recurrence follows the current device calendar; fixed IANA-timezone recurrence across travel is not implemented.
-- Named countdowns and the stopwatch recover from refresh by using timestamps. This is browser-local persistence, not guaranteed app launch while offline, a background alarm, or cross-device sync. A persistent job worker, scheduled inbox, quiet hours, and cross-device delivery are still separate milestones.
+- Named countdowns and the stopwatch recover from refresh by using timestamps. This is browser-local persistence, not guaranteed app launch while offline, a background alarm, or cross-device sync. These browser reminders are separate from the newer private worker and its inbox and quiet hours. Cross-device delivery is still pending.
 
 ## Local decision journal
 
