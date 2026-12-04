@@ -3,14 +3,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ChatMessage, SystemState } from './App';
 
 export function ChatPanel({ messages, systemState, reducedMotion = false }: { messages: ChatMessage[], systemState: SystemState, reducedMotion?: boolean }) {
-  const endRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' });
+    const transcript = transcriptRef.current;
+    if (transcript) transcript.scrollTo({ top: transcript.scrollHeight, behavior: reducedMotion ? 'instant' : 'smooth' });
   }, [messages, reducedMotion]);
 
   return (
-    <div role="log" aria-label="Conversation" className="advis-transcript custom-scrollbar">
+    <div ref={transcriptRef} role="log" aria-label="Conversation" className="advis-transcript custom-scrollbar">
       <AnimatePresence initial={false}>
         {messages.map((msg, i) => (
           <motion.div
@@ -67,7 +68,7 @@ export function ChatPanel({ messages, systemState, reducedMotion = false }: { me
           </motion.div>
         )}
       </AnimatePresence>
-      <div ref={endRef} className="h-4 shrink-0" />
+      <div aria-hidden="true" className="h-4 shrink-0" />
     </div>
   );
 }
