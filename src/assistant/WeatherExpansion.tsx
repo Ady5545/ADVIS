@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, MapPin, Sun, X } from 'lucide-react';
-import { anchoredPreview, originTransform, parseWeatherSnapshot, weatherForecastUrl, type WeatherDay, type WeatherSnapshot } from './weatherExpansionModel';
+import { anchoredPreview, dashboardForecast, originTransform, parseWeatherSnapshot, weatherForecastUrl, type WeatherDay, type WeatherSnapshot } from './weatherExpansionModel';
 import './weatherExpansion.css';
 
 type WeatherState = {
@@ -92,7 +92,7 @@ function DayDetails({ day }: { day: WeatherDay }) {
 
 type WeatherPeek = { day: WeatherDay; left: number; top: number; width: number; still: boolean };
 
-export function WeatherExpansion({ compact = false }: { compact?: boolean }) {
+export function WeatherExpansion({ compact = false, instrument = false }: { compact?: boolean; instrument?: boolean }) {
   const state = useLocalWeather();
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -108,7 +108,9 @@ export function WeatherExpansion({ compact = false }: { compact?: boolean }) {
   const current = state.snapshot?.current;
   const days = state.snapshot?.days ?? [];
   const currentDate = current?.at?.slice(0, 10);
-  const forecastCards = (currentDate ? days.filter(day => day.date > currentDate) : days).slice(0, 3);
+  const forecastCards = instrument ? dashboardForecast(state.snapshot)
+    : (currentDate ? days.filter(day => day.date > currentDate) : days).slice(0, 3)
+      .map(day => ({ label: shortDay.format(fromDay(day.date)), day }));
   const selected = view?.date ? days.find(day => day.date === view.date) : null;
   const { label: summary, Icon: SummaryIcon } = condition(current?.code ?? null);
   const pending = state.stage === 'locating' || state.stage === 'loading';
@@ -118,6 +120,7 @@ export function WeatherExpansion({ compact = false }: { compact?: boolean }) {
     setPeek(null);
   }
   function hoverDay(day: WeatherDay, event: PointerEvent<HTMLButtonElement>) {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
     if (event.pointerType !== 'mouse' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches || view) return;
     const anchor = event.currentTarget;
     window.clearTimeout(peekTimer.current);
@@ -197,24 +200,25 @@ export function WeatherExpansion({ compact = false }: { compact?: boolean }) {
     }
   }, [view]);
 
-  return <div className="advis-weather">
+  return <div className="advis-weather" data-weather-instrument={instrument || undefined}>
     <button type="button" aria-haspopup="dialog" aria-controls={id + '-dialog'}
       aria-label="Open local weather" className="advis-weather-open" onClick={event => openDetails(null, event.currentTarget)}>
       <SummaryIcon size={25} aria-hidden="true" />
-      <span>{current ? <strong>{degrees(current.temperature)}</strong> : <strong>Local weather</strong>}
-        <small>{current ? summary : pending ? 'Loading weather…' : 'View conditions and forecast'}</small></span>
+      <span>{current ? <strong>{degrees(current.temperature)}</strong> : <strong>{instrument ? 'Weather' : 'Local weather'}</strong>}
+        <small>{current ? summary : pending ? 'Loading weather…' : instrument ? 'View forecast' : 'View conditions and forecast'}</small></span>
       <ChevronRight size={17} aria-hidden="true" />
     </button>
     {!compact && forecastCards.length > 0 && <ul className="advis-weather-days" aria-label="Forecast days">
-      {forecastCards.map(day => {
-        const { Icon, label } = condition(day.code);
-        return <li key={day.date}><button type="button" aria-haspopup="dialog" aria-controls={id + '-dialog'}
-          aria-label={'Open weather for ' + longDay.format(fromDay(day.date)) + ', ' + label}
-          onPointerEnter={event => hoverDay(day, event)} onPointerLeave={leavePeek}
-          onClick={event => openDetails(day.date, event.currentTarget)}>
-          <time dateTime={day.date}>{shortDay.format(fromDay(day.date))}</time>
+      {forecastCards.map(({ day, label: dayLabel }) => {
+        const { Icon, label } = condition(day?.code ?? null);
+        return <li key={instrument ? dayLabel : day?.date ?? dayLabel}><button type="button" aria-haspopup="dialog" aria-controls={id + '-dialog'}
+          aria-label={day ? 'Open weather for ' + (instrument ? dayLabel + ', ' : '')
+            + longDay.format(fromDay(day.date)) + ', ' + label : 'Load local forecast for ' + dayLabel}
+          onPointerOver={day ? event => hoverDay(day, event) : undefined} onPointerLeave={leavePeek}
+          onClick={event => openDetails(day?.date ?? null, event.currentTarget)}>
+          {day ? <time dateTime={day.date}>{dayLabel}</time> : <span>{dayLabel}</span>}
           <Icon size={15} aria-hidden="true" />
-          <span>{Math.round(day.high)}° / {Math.round(day.low)}°</span>
+          <span>{day ? `${Math.round(day.high)}° / ${Math.round(day.low)}°` : 'Not loaded'}</span>
         </button></li>;
       })}
     </ul>}

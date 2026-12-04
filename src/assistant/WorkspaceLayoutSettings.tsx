@@ -79,7 +79,7 @@ export function useWorkspaceLayout(workspaceId: string, ephemeral: boolean): Sha
 export function WorkspaceLayoutSettings({ workspaceLabel, layout, setLayout, resetLayout, persistent, error }:
   SharedLayoutControls & { workspaceLabel: string }) {
   const options: { key: keyof WorkspaceLayout; label: string }[] = [
-    { key: 'showSidePanels', label: 'Show side panels' },
+    { key: 'showSidePanels', label: 'Show Flight Deck widgets' },
     { key: 'showConversation', label: 'Show conversation' },
   ];
   return <section className="min-w-0 rounded-xl border border-slate-700 p-4" aria-label="Workspace layout">

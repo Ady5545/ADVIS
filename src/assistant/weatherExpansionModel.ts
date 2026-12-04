@@ -46,6 +46,21 @@ export function parseWeatherSnapshot(value: unknown): WeatherSnapshot | null {
   return current || days.length ? { current, days } : null;
 }
 
+export const dashboardForecastLabels = ['Today', 'Tomorrow', 'Day after'] as const;
+
+/** Keep calendar slots fixed when the feed omits an individual day. */
+export function dashboardForecast(snapshot?: WeatherSnapshot) {
+  const currentDay = snapshot?.current?.at?.slice(0, 10);
+  const firstDay = currentDay ?? snapshot?.days[0]?.date;
+  return dashboardForecastLabels.map((label, offset) => {
+    if (!firstDay) return { label, day: undefined };
+    const date = new Date(firstDay + 'T12:00:00Z');
+    date.setUTCDate(date.getUTCDate() + offset);
+    const iso = date.toISOString().slice(0, 10);
+    return { label, day: snapshot?.days.find(day => day.date === iso) };
+  });
+}
+
 export function weatherForecastUrl(latitude: number, longitude: number) {
   if (!numeric(latitude) || !numeric(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
     throw new Error('A valid location is required.');

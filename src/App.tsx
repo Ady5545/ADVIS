@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import { HologramCore } from './HologramCore';
 import { ChatPanel } from './ChatPanel';
 import { InputArea } from './InputArea';
-import { AdvisWordmark, Sidebar } from './Sidebar';
+import { AdvisWordmark } from './Sidebar';
 import { MemoryManager } from './MemoryManager';
-import { SystemPanels } from './SystemPanels';
-import { coreStatusText, useCoreStatus } from './useCoreStatus';
+import { FlightDeckWidgets, FlightDeckToday } from './assistant/FlightDeckWidgets';
+import { useCoreStatus } from './useCoreStatus';
 import { CoreOptics } from './assistant/CoreOptics';
 import { instrumentReadout } from './assistant/consoleInstrument';
 import './assistant/consoleInstrument.css';
@@ -23,7 +23,6 @@ import type { GuideId } from './assistant/jarvisGuideModel';
 import { CommandPalette } from './assistant/CommandPalette';
 import { isReminderRequest, proposeReminder, routeMissionIntent, type ReminderProposal } from './assistant/missionModel';
 import { Background } from './Background';
-import { CalendarDays, ChevronRight, Compass, ListChecks } from 'lucide-react';
 import { useSpeechRecognition } from './useSpeechRecognition';
 import { butlerGreeting, localButlerReply } from './assistant/butlerPersona.mjs';
 import { useVoicePlayback } from './assistant/useVoicePlayback';
@@ -31,6 +30,7 @@ import { pronunciationPreviewText, readVoicePreferences, recognitionLocale } fro
 import { useConsoleAccessibility } from './assistant/consoleAccessibility';
 import { useDeckMotion } from './assistant/useDeckMotion';
 import './assistant/consoleAccessibility.css';
+import './assistant/flightInstruments.css';
 import { playStateTransitionSound } from './audioEffects';
 import { ViewModal } from './ViewModal';
 import { DeviceNetwork } from './DeviceNetwork';
@@ -241,9 +241,15 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
     observer?.observe(containerRef.current);
     observer?.observe(idleProjectionRef.current);
+    const workbench = idleProjectionRef.current.closest('.advis-workbench');
+    workbench?.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     update();
-    return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
+    return () => {
+      observer?.disconnect();
+      workbench?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
   }, [isSpatialWorkspace, quiet]);
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null);
   const [hoveredComponentId, setHoveredComponentId] = useState<string | null>(null);
@@ -903,54 +909,31 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
         <header className={`advis-flight-header ${isSpatialWorkspace ? 'advis-console-hidden' : ''}`}>
           <AdvisWordmark />
           <span className="advis-flight-title">Flight Deck</span>
-          <span className={`advis-flight-model ${coreStatus === 'configured' ? '' : 'advis-flight-model-limited'}`}>
-            <i aria-hidden="true" />{coreStatusText[coreStatus]}
-          </span>
+          <div className="advis-flight-navigation">
+            <MobileNav currentView={currentView} setView={setCurrentView} />
+          </div>
         </header>
-        <div className={`advis-mobile-rail ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>
-          <MobileNav currentView={currentView} setView={setCurrentView} />
-        </div>
-        <div className={`advis-workbench ${(currentSpatialObject || activeLearningSession) ? 'advis-console-hidden' : ''}`}>
-          <aside className="advis-desktop-rail">
-            <Sidebar currentView={currentView} setView={setCurrentView} />
-            {!quiet && workspaceLayout.layout.showSidePanels && <div className="advis-telemetry">
-              <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
-              <div className="advis-flight-aux" aria-label="Local system readout">
-                <SystemPanels side="right" handTracking={handTracking} coreStatus={coreStatus} />
-              </div>
-            </div>}
-          </aside>
-
-          <section aria-labelledby="advis-core-title" className="advis-stage" data-stage-signal={stageReadout.signal}>
-            <header className="advis-stage-caption">
-              <h1 id="advis-core-title"><span>ADVIS</span> <span>Core</span></h1>
-              <p>Your personal assistant and spatial workspace.</p>
-            </header>
-            {!quiet && <>
-              <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true"><CoreOptics /></div>
-              <div className="advis-flight-floor" aria-hidden="true" />
-              <div className="advis-aperture" aria-hidden="true"><i /><i /><i /><i /></div>
-            </>}
-            <span className="advis-stage-state"><i aria-hidden="true" />{stageReadout.label}</span>
+        <div className={`advis-workbench ${isSpatialWorkspace ? 'advis-console-hidden' : ''}`}>
+          <section aria-labelledby="advis-core-title" className="advis-stage" data-stage-signal={stageReadout.signal}
+            data-deck-widgets={workspaceLayout.layout.showSidePanels}>
+            <div className="advis-projection">
+              <header className="advis-stage-caption">
+                <h1 id="advis-core-title"><span>ADVIS</span> <span>Core</span></h1>
+                <p>Your personal assistant and spatial workspace.</p>
+              </header>
+              {!quiet && <>
+                <div ref={idleProjectionRef} className="advis-core-viewport" aria-hidden="true"><CoreOptics /></div>
+                <div className="advis-flight-floor" aria-hidden="true" />
+              </>}
+              <span className="advis-stage-state"><i aria-hidden="true" />{stageReadout.label}</span>
+            </div>
+            {workspaceLayout.layout.showSidePanels && <FlightDeckWidgets quiet={quiet} />}
+            <FlightDeckToday onOpen={openMission} />
           </section>
-
-          <nav className="advis-stage-access advis-flight-missions" aria-label="Quick access">
-            <h2>Mission tools</h2>
-            <button type="button" onClick={() => openMission('reminders')}>
-              <CalendarDays size={16} aria-hidden="true" /><span>Reminders</span><ChevronRight size={13} aria-hidden="true" />
-            </button>
-            <button type="button" onClick={() => openMission('daily')}>
-              <ListChecks size={16} aria-hidden="true" /><span>Daily Briefing</span><ChevronRight size={13} aria-hidden="true" />
-            </button>
-            <button type="button" onClick={() => openMission('guide')}>
-              <Compass size={16} aria-hidden="true" /><span>Jarvis Guide</span><ChevronRight size={13} aria-hidden="true" />
-            </button>
-          </nav>
 
           <section aria-labelledby="advis-conversation-title" className="advis-conversation">
             <header className="advis-conversation-header">
               <h2 id="advis-conversation-title">Conversation</h2>
-              <span aria-hidden="true">◇</span>
             </header>
             {workspaceLayout.layout.showConversation ? <ChatPanel messages={messages} systemState={systemState} reducedMotion={reducedMotion} /> :
               <button type="button" className="advis-restore-conversation"

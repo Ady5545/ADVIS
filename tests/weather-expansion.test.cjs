@@ -48,3 +48,15 @@ test('hover preview avoids screen edges and flips from right to left near the ed
   assert.deepEqual(anchoredPreview({left:20,top:100,width:70,height:40},{width:1024,height:768},{width:230,height:126}),{left:98,top:100});
   assert.deepEqual(anchoredPreview({left:910,top:700,width:70,height:40},{width:1024,height:768},{width:230,height:126}),{left:672,top:632});
 });
+
+test('Flight Deck lays out today and the next two calendar days, without shifting missing data', () => {
+  const { dashboardForecast } = model.exports;
+  assert.deepEqual(dashboardForecast().map(item => item.label), ['Today', 'Tomorrow', 'Day after']);
+  const snapshot = parseWeatherSnapshot({
+    current: { time: '2026-12-31T11:00', temperature_2m: 15, weather_code: 0 },
+    daily: { time: ['2026-12-31', '2027-01-02', '2027-01-03'],
+      weather_code: [0, 2, 3], temperature_2m_max: [17, 18, 21], temperature_2m_min: [12, 11, 16] }
+  });
+  assert.deepEqual(dashboardForecast(snapshot).map(item => item.day?.date),
+    ['2026-12-31', undefined, '2027-01-02']);
+});

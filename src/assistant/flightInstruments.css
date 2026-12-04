@@ -1,0 +1,262 @@
+/* One open projection, with instruments that belong to the scene. */
+.advis-shell .advis-flight-deck {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(6px, 1vw, 14px);
+}
+.advis-shell .advis-flight-header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(12px, 2vw, 36px);
+  padding: 0 4px 7px;
+}
+.advis-shell .advis-flight-title { grid-column: 3; grid-row: 1; }
+.advis-flight-navigation { grid-area: 1 / 2; min-width: 0; pointer-events: auto; }
+.advis-flight-navigation .advis-mobile-nav {
+  display: block;
+  background: transparent;
+  border: 0;
+}
+.advis-flight-navigation .advis-mobile-destinations {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 1px 2px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.advis-shell .advis-flight-navigation .advis-nav-item {
+  flex: none;
+  min-height: 44px;
+  padding-inline: clamp(7px, 1vw, 14px);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: none;
+}
+.advis-flight-navigation .advis-nav-item:focus-visible { outline-offset: -2px; }
+
+.advis-shell .advis-flight-deck .advis-workbench {
+  grid-area: 2 / 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(224px, 20vw, 306px);
+  grid-template-areas: "stage thread";
+  gap: clamp(8px, 2vw, 28px);
+}
+.advis-shell .advis-flight-deck .advis-stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr);
+  grid-template-areas: "clock projection weather" "today today today";
+  gap: 0 clamp(0px, 1vw, 12px);
+  align-items: stretch;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.advis-shell .advis-flight-deck .advis-stage[data-deck-widgets="false"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "projection" "today";
+}
+.advis-projection {
+  grid-area: projection;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.advis-shell[data-advis-quiet="false"] .advis-projection {
+  background: radial-gradient(ellipse at 50% 51%, rgb(19 109 131 / 12%), transparent 69%);
+}
+.advis-shell .advis-flight-deck .advis-core-viewport { inset: min(18%, 112px) 0 9%; }
+.advis-shell .advis-flight-deck .advis-stage-state {
+  margin: 0 0 7px;
+  border-color: transparent;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--advis-accent) 8%, var(--advis-ground));
+}
+.advis-shell .advis-flight-deck .advis-stage-caption { padding-top: clamp(8px, 2.2vh, 28px); }
+.advis-flight-deck .advis-stage-caption p { text-wrap: balance; }
+
+.advis-time-instrument, .advis-weather-instrument {
+  align-self: center;
+  min-width: 0;
+  justify-self: center;
+}
+.advis-time-instrument {
+  grid-area: clock;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--advis-accent);
+}
+.advis-time-dial {
+  width: clamp(70px, 9vw, 124px);
+  flex: none;
+  aspect-ratio: 1;
+  overflow: visible;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--advis-accent) 8%, transparent), transparent 68%);
+}
+.advis-time-dial path, .advis-time-track { stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.advis-time-dial path:not([class]), .advis-time-track { opacity: .54; }
+.advis-time-dial .advis-hour-hand { stroke-width: 3; }
+.advis-time-dial .advis-minute-hand { stroke-width: 1.5; }
+.advis-time-readout { display: grid; justify-items: center; gap: 3px; min-width: 0; color: var(--advis-muted); }
+.advis-instrument-label {
+  color: var(--advis-muted);
+  font: 620 .67rem/1.2 ui-monospace, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.advis-time-readout time { color: var(--advis-ink); font-size: clamp(1.45rem, 2.7vw, 2.55rem); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.055em; }
+.advis-time-date { font-size: .76rem; line-height: 1.15; text-align: center; }
+
+.advis-weather-instrument {
+  grid-area: weather;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-width: 13rem;
+  pointer-events: auto;
+}
+.advis-weather-instrument > .advis-instrument-label { padding-inline-start: 13px; }
+.advis-shell .advis-weather-instrument .advis-weather-open {
+  min-height: 62px;
+  gap: 9px;
+  padding: 8px 11px;
+  border: 1px solid transparent;
+  border-radius: 32px;
+  background: radial-gradient(ellipse at 2% 45%, var(--advis-signal), transparent 82%);
+  transition: border-color .18s, background-color .18s;
+}
+.advis-weather-instrument .advis-weather-open strong { font-size: clamp(.82rem, 1.3vw, 1.08rem); }
+.advis-weather-instrument .advis-weather-open > svg:first-child { width: 30px; height: 30px; }
+.advis-shell .advis-weather-instrument .advis-weather-open:is(:hover, :focus-visible) { border-color: var(--advis-rule); background-color: var(--advis-raised); }
+.advis-shell .advis-weather-instrument .advis-weather-days button {
+  min-height: 51px;
+  height: 100%;
+  border: 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--advis-signal) 54%, var(--advis-ground));
+  line-height: 1.05;
+  white-space: normal;
+}
+.advis-weather-instrument .advis-weather-days li { min-width: 0; }
+.advis-weather-instrument .advis-weather-days button > * { pointer-events: none; }
+.advis-weather-instrument .advis-weather-days button > :last-child { color: var(--advis-muted); }
+.advis-weather-instrument .advis-weather-days button > :is(time,span) { text-align: center; }
+.advis-shell .advis-weather-instrument .advis-weather-days button:is(:hover, :focus-visible) { background: var(--advis-raised); }
+.advis-weather-instrument .advis-weather-muted { padding-inline-start: 13px; }
+
+.advis-deck-today {
+  grid-area: today;
+  justify-self: center;
+  display: flex;
+  justify-content: center;
+  gap: clamp(2px, .7vw, 12px);
+  max-width: 100%;
+  pointer-events: auto;
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(90deg, transparent, var(--advis-rule) 20% 80%, transparent) 1;
+  padding: 4px 0 1px;
+}
+.advis-deck-today button {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 6px;
+  padding: 4px clamp(6px, 1.15vw, 16px);
+  border-radius: 25px;
+  color: var(--advis-ink);
+  font-size: .8rem;
+  line-height: 1.15;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color .18s;
+}
+.advis-deck-today button svg { color: var(--advis-accent); flex: none; }
+.advis-deck-today button:is(:hover, :focus-visible) { background-color: var(--advis-raised); }
+.advis-deck-today button:active { background-color: var(--advis-signal); }
+
+.advis-shell[data-advis-quiet] .advis-flight-deck .advis-conversation {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.advis-shell[data-advis-quiet] .advis-flight-deck .advis-conversation-header { border-bottom: 1px solid var(--advis-rule); background: transparent; }
+.advis-shell .advis-flight-deck .advis-turn-body {
+  border: 0;
+  border-radius: 18px 18px 18px 4px;
+  background: var(--advis-raised);
+}
+.advis-shell .advis-flight-deck .advis-turn-user .advis-turn-body {
+  border-radius: 18px 18px 4px 18px;
+  background: var(--advis-signal);
+}
+
+@media (max-width: 1100px) {
+  .advis-shell .advis-flight-deck .advis-stage {
+    grid-template: minmax(0, 1fr) auto auto / repeat(2, minmax(0, 1fr));
+    grid-template-areas: "projection projection" "weather weather" "today today";
+  }
+  .advis-shell .advis-flight-deck .advis-stage[data-deck-widgets="false"] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .advis-time-instrument { grid-area: 2 / 1; align-self: start; z-index: 1; flex-direction: row; gap: 8px; }
+  .advis-weather-instrument { max-width: min(100%, 24rem); pointer-events: none; }
+  .advis-weather-instrument .advis-weather { grid-template-columns: 1fr 1fr; gap: 4px 7px; }
+  .advis-weather-instrument .advis-weather-open { grid-column: 2; pointer-events: auto; }
+  .advis-weather-instrument .advis-weather-days { grid-column: 1 / -1; pointer-events: auto; }
+  .advis-weather-instrument .advis-weather-dialog { pointer-events: auto; }
+  .advis-time-dial { width: clamp(35px, 7vw, 56px); }
+  .advis-time-readout { justify-items: start; }
+  .advis-weather-instrument > .advis-instrument-label, .advis-weather-instrument .advis-weather-muted { display: none; }
+  .advis-shell .advis-weather-instrument .advis-weather-open { min-height: 46px; }
+  .advis-shell .advis-flight-deck .advis-core-viewport { inset: 51px 0 24px; }
+}
+@media (max-width: 960px) {
+  .advis-shell .advis-flight-header { gap: 3px 8px; padding-bottom: 0; }
+  .advis-shell .advis-flight-title { grid-column: 3; }
+  .advis-flight-navigation { grid-area: 2 / 1 / 3 / -1; }
+  .advis-shell .advis-flight-deck .advis-workbench {
+    grid-template: minmax(0, 1fr) minmax(74px, .49fr) / minmax(0, 1fr);
+    grid-template-areas: "stage" "thread";
+    gap: 3px;
+  }
+  .advis-shell .advis-flight-deck .advis-composer-dock { grid-area: 3 / 1; }
+  .advis-shell .advis-flight-deck .advis-stage-caption { padding-top: 1px; }
+  .advis-shell .advis-flight-deck .advis-core-viewport { inset: 30px 0 22px; }
+  .advis-shell .advis-flight-deck .advis-stage-state { margin-bottom: 2px; }
+  .advis-deck-today { padding-top: 0; }
+  .advis-deck-today button { font-size: .74rem; }
+}
+@media (max-width: 385px) {
+  .advis-shell .advis-weather-instrument .advis-weather-open { padding-inline: 6px; }
+  .advis-weather-instrument .advis-weather-open > svg:first-child { width: 22px; }
+}
+/* Short landscape and expanded composer controls keep the workspace reachable. */
+@media (max-height: 650px) and (max-width: 960px) {
+  .advis-shell .advis-flight-deck .advis-workbench {
+    grid-template-rows: minmax(242px, 1fr) minmax(70px, .45fr);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+  }
+}
+.advis-shell[data-advis-quiet="true"] .advis-weather-instrument .advis-weather-open,
+.advis-shell[data-advis-quiet="true"] .advis-flight-deck .advis-stage-state {
+  background: var(--advis-raised);
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .advis-shell .advis-weather-instrument .advis-weather-open,
+  .advis-shell .advis-flight-deck .advis-stage-state { background: var(--advis-raised); border-color: var(--advis-rule); }
+}
+.advis-shell:is([data-advis-quiet="true"], [data-advis-reduced="true"]) :is(.advis-deck-today button, .advis-weather-instrument .advis-weather-open) {
+  transition: none;
+}

@@ -38,3 +38,19 @@ The shared launch motion does not grant control, move focus, or delay opening co
 The polish deliberately borrows the original console’s open navigation, cyan-on-near-black hex canopy, hairline instrumentation and floating composer without returning to its low-contrast labels. The Flight Deck stage keeps its live reactor but loses the redundant rectangular targeting-style corners and second background grid. The navigation is open, telemetry is separated with hairlines, and mission actions use a simple list treatment.
 
 Material depth is reserved for the composer and foreground sheets. The floating pieces have the largest radius, with smaller insets and controls. Only the foreground surface samples the backdrop. The blur is static and is removed from the dock when a sheet is open, and from Command Center when weather details are on top. Quiet mode, reduced transparency, forced colors, and browsers with no supported blur or transparency preference all get solid surfaces. The live stage, keyboard actions, dialog behavior and styling preference meanings are unchanged.
+
+### Open Flight Deck: on-screen instruments
+
+Home navigation is horizontal, and the reactor, local-time dial, and interactive
+weather instrument share an unframed projection area. On narrower screens the
+instruments move under the reactor. Today, Tomorrow and Day after each have a
+forecast tile with a cached hover preview or a full detail view on click or tap.
+Daily Briefing, Reminders and Jarvis Guide sit directly under the projection.
+The conversation no longer has an outer card. The frosted command dock and
+expanded weather still use the existing glass and accessibility fallbacks.
+
+Command Center → Workspace → Workspace layout → **Show Flight Deck widgets** keeps the previous
+panel-visibility preference, now applied to the clock and weather. Quiet layout
+shows the clock as text. Model, microphone, battery and browser diagnostics
+remain in System Status. The main-screen widgets add no background weather
+requests or microphone access; the forecast still needs explicit location consent.

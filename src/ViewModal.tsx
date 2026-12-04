@@ -152,29 +152,46 @@ function MemorySurface({ messages, onOpen }: { messages: ChatMessage[]; onOpen?:
   </div>;
 }
 
-interface BrowserSignals { online: boolean; latency: number | null; cores: number | null; memory: number | null }
+interface BrowserSignals {
+  online: boolean; latency: number | null; cores: number | null; memory: number | null; heap: number | null;
+}
 function readBrowserSignals(): BrowserSignals {
   const browser = navigator as Navigator & { deviceMemory?: number; connection?: EventTarget & { rtt?: number } };
   const valid = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-  return { online: browser.onLine, latency: valid(browser.connection?.rtt), cores: valid(browser.hardwareConcurrency), memory: valid(browser.deviceMemory) };
+  const heap = (performance as Performance & { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
+  const used = heap?.usedJSHeapSize;
+  const limit = valid(heap?.jsHeapSizeLimit);
+  return { online: browser.onLine, latency: valid(browser.connection?.rtt), cores: valid(browser.hardwareConcurrency),
+    memory: valid(browser.deviceMemory),
+    heap: typeof used === 'number' && Number.isFinite(used) && used >= 0 && limit
+      ? Math.round(Math.min(1, used / limit) * 100) : null };
 }
 
 function StatusSurface({ model }: { model?: CoreStatus }) {
   const [signals, setSignals] = useState(readBrowserSignals);
-  const [battery, setBattery] = useState<number | null>(null);
+  const [battery, setBattery] = useState<{ percent: number; charging: boolean } | null>(null);
+  const [microphone, setMicrophone] = useState<PermissionState | null>(null);
   useEffect(() => {
     const update = () => setSignals(readBrowserSignals());
     const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
     connection?.addEventListener('change', update);
-    type Battery = EventTarget & { level: number };
+    type Battery = EventTarget & { level: number; charging: boolean };
     const browser = navigator as Navigator & { getBattery?: () => Promise<Battery> };
     let stopped = false;
     let device: Battery | undefined;
+    let permission: PermissionStatus | undefined;
+    const readMic = () => setMicrophone(permission?.state ?? null);
+    navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(value => {
+      if (stopped) return;
+      permission = value;
+      readMic();
+      permission.addEventListener('change', readMic);
+    }).catch(() => { /* Unsupported permission queries remain unavailable. */ });
     const read = () => {
       const level = device?.level;
-      if (typeof level === 'number' && Number.isFinite(level) && level >= 0 && level <= 1) setBattery(Math.round(level * 100));
+      if (typeof level === 'number' && Number.isFinite(level) && level >= 0 && level <= 1) setBattery({ percent: Math.round(level * 100), charging: device?.charging === true });
       else setBattery(null);
     };
     browser.getBattery?.().then(value => {
@@ -182,6 +199,7 @@ function StatusSurface({ model }: { model?: CoreStatus }) {
       device = value;
       read();
       device.addEventListener('levelchange', read);
+      device.addEventListener('chargingchange', read);
     }).catch(() => { /* Unsupported battery telemetry stays unavailable. */ });
     return () => {
       stopped = true;
@@ -189,6 +207,8 @@ function StatusSurface({ model }: { model?: CoreStatus }) {
       window.removeEventListener('offline', update);
       connection?.removeEventListener('change', update);
       device?.removeEventListener('levelchange', read);
+      device?.removeEventListener('chargingchange', read);
+      permission?.removeEventListener('change', readMic);
     };
   }, []);
   return <dl className="advis-workspace-metrics">
@@ -196,7 +216,9 @@ function StatusSurface({ model }: { model?: CoreStatus }) {
       <dd className="advis-workspace-signal" data-online={signals.online}><i aria-hidden="true" />{signals.online ? 'Online' : 'Offline'}</dd></div>
     <div className="advis-workspace-card"><dt>Assistant model</dt><dd>{model ? coreStatusText[model] : 'Status unavailable'}</dd></div>
     <div className="advis-workspace-card"><dt>Estimated connection latency</dt><dd>{signals.latency === null ? 'Unavailable' : signals.latency + ' ms'}</dd></div>
-    <div className="advis-workspace-card"><dt>Battery</dt><dd>{battery === null ? 'Unavailable' : battery + '%'}</dd></div>
+    <div className="advis-workspace-card"><dt>Battery</dt><dd>{battery === null ? 'Unavailable' : battery.percent + '%' + (battery.charging ? ' · Charging' : '')}</dd></div>
+    <div className="advis-workspace-card"><dt>Microphone permission</dt><dd>{microphone === 'granted' ? 'Allowed' : microphone === 'denied' ? 'Denied' : microphone === 'prompt' ? 'Not requested' : 'Unavailable'}</dd></div>
+    <div className="advis-workspace-card"><dt>Browser heap usage</dt><dd>{signals.heap === null ? 'Unavailable' : signals.heap + '%'}</dd></div>
     <div className="advis-workspace-card"><dt>Logical processors</dt><dd>{signals.cores ?? 'Unavailable'}</dd></div>
     <div className="advis-workspace-card"><dt>Approximate device memory</dt><dd>{signals.memory === null ? 'Unavailable' : signals.memory + ' GB'}</dd></div>
   </dl>;

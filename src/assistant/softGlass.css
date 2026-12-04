@@ -29,72 +29,10 @@
 
 .advis-shell .advis-flight-header { border-bottom-color: var(--advis-hairline); }
 .advis-shell .advis-flight-title { grid-column: 2; }
-/* Model status is already readable in the command dock and in diagnostics. */
-.advis-shell .advis-flight-header .advis-flight-model { display: none; }
-
-/* The open navigation and telemetry use one left rail, not card-in-card framing. */
-.advis-shell[data-advis-quiet="false"] .advis-desktop-rail,
-.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.advis-shell[data-advis-quiet="false"] .advis-telemetry {
-  border-top-color: var(--advis-hairline);
-}
-
-.advis-shell[data-advis-quiet="false"] .advis-system-tile {
-  border: 0;
-  border-bottom: 1px solid var(--advis-hairline);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.advis-shell[data-advis-quiet="false"] .advis-nav-item[aria-current="page"] {
-  box-shadow: inset 2px 0 var(--advis-accent);
-}
-
-/* Stage stays spatial: the original hex canopy replaces the extra rectangular grid. */
-.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage {
-  background: radial-gradient(ellipse at 50% 54%, rgb(11 88 101 / 12%), transparent 68%);
-  border-color: color-mix(in srgb, var(--advis-accent) 14%, transparent);
-  box-shadow: none;
-  border-radius: var(--advis-radius);
-}
-
-.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage::before,
-.advis-shell[data-advis-quiet="false"] .advis-aperture {
-  display: none;
-}
+/* The original hex canopy sits behind the projection, not inside a framed panel. */
+.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-stage::before { display: none; }
 
 .advis-shell[data-advis-quiet="false"] .advis-flight-floor { opacity: .65; }
-
-.advis-shell[data-advis-quiet="false"] .advis-conversation {
-  background: rgb(9 19 24 / 72%);
-  border-color: var(--advis-hairline);
-  box-shadow: none;
-}
-
-.advis-shell[data-advis-quiet="false"] .advis-conversation-header {
-  border-bottom-color: var(--advis-hairline);
-  background: transparent;
-}
-
-.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-
-.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button:hover,
-.advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button:focus-visible {
-  background: var(--advis-raised);
-  border-color: var(--advis-rule);
-}
-
-.advis-shell .advis-flight-missions button svg:last-child { margin-inline-start: auto; }
 
 .advis-shell :is(.advis-sheet, .advis-weather-dialog, .advis-conversation, .advis-voice-options),
 .advis-scratchpad .advis-ephemeral-sheet {
@@ -106,8 +44,7 @@
   border-radius: var(--advis-inner-radius);
 }
 
-.advis-shell :is(.advis-nav-item, .advis-icon-button, .advis-command-actions button, .advis-flight-deck .advis-flight-missions button,
-  .advis-workspace-row, .advis-workspace-button, .advis-workspace-swatch, .advis-workspace-switch, .advis-device-selection-toggle,
+.advis-shell :is(.advis-nav-item, .advis-icon-button, .advis-command-actions button, .advis-workspace-row, .advis-workspace-button, .advis-workspace-swatch, .advis-workspace-switch, .advis-device-selection-toggle,
   .advis-mission-nav-item, .advis-weather-open, .advis-weather-close, .advis-weather-actions button, .advis-weather-days button) {
   border-radius: var(--advis-control-radius);
 }
@@ -182,7 +119,6 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .advis-shell[data-advis-quiet="false"] .advis-conversation { background: var(--advis-panel); }
   .advis-shell[data-advis-quiet="false"] :is(.advis-workspace-scrim, .advis-device-scrim),
   .advis-shell[data-advis-quiet="false"] :is(.advis-sheet, .advis-weather-dialog)::backdrop { background: #050e14; }
   .advis-shell .advis-spatial-panel { background: var(--advis-panel); }
@@ -191,8 +127,4 @@
 @media (max-width: 960px) {
   .advis-shell,
   .advis-scratchpad { --advis-radius: 19px; }
-  .advis-shell[data-advis-quiet="false"] .advis-flight-deck .advis-flight-missions button {
-    border-color: var(--advis-hairline);
-    min-height: 44px;
-  }
 }
