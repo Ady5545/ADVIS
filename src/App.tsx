@@ -881,7 +881,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
           </div>
           
           <div className="hud-workspace-layout flex-1 flex min-w-0 justify-center gap-5 lg:justify-between relative">
-            <div className={`hidden ${quiet || !workspaceLayout.layout.showSidePanels ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
+            <div inert={!!(currentSpatialObject || activeLearningSession)} className={`hidden ${quiet || !workspaceLayout.layout.showSidePanels ? '' : 'xl:block'} transition-all duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform -translate-x-16 opacity-0 scale-90 pointer-events-none' : 'transform translate-x-0 opacity-100 scale-100 pointer-events-auto'}`}>
               <SystemPanels side="left" handTracking={handTracking} coreStatus={coreStatus} />
             </div>
             <div className={`advis-conversation-region hud-chat-region w-full min-w-0 max-w-[480px] flex flex-col h-full pb-[240px] md:pb-[224px] transition-[transform,opacity] duration-1000 ${(currentSpatialObject || activeLearningSession) ? 'transform translate-y-16 opacity-0 scale-95 pointer-events-none' : 'transform translate-y-0 opacity-100 scale-100 pointer-events-auto'}`}>
@@ -901,6 +901,7 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
             systemState={systemState}
             coreStatus={coreStatus}
             showCoreCaption={!(currentSpatialObject || activeLearningSession)}
+            weatherInRail={!quiet && workspaceLayout.layout.showSidePanels}
             onOpenMissionCenter={() => openMission()}
             onOpenPalette={() => setPaletteOpen(true)}
             draft={draft}

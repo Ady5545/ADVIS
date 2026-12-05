@@ -1,0 +1,166 @@
+.advis-weather { display: grid; min-width: 0; gap: 8px; }
+.advis-weather button { color: inherit; cursor: pointer; }
+.advis-weather button:focus-visible {
+  outline: 2px solid var(--advis-accent, #8fe0e9);
+  outline-offset: 2px;
+}
+.advis-weather-open {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 7px;
+  border: 1px solid var(--advis-rule, #31585f);
+  border-radius: 8px;
+  background: var(--advis-raised, #10252c);
+  text-align: left;
+}
+.advis-weather-open span { flex: 1; min-width: 0; }
+.advis-weather-open strong, .advis-weather-open small { display: block; }
+.advis-weather-open strong { font-size: .85rem; }
+.advis-weather-open small { font-size: .72rem; overflow-wrap: anywhere; }
+.advis-weather-open svg, .advis-weather-condition svg { flex: none; color: var(--advis-accent, #8fe0e9); }
+.advis-weather-open svg:last-child { width: .9rem; }
+.advis-weather-days, .advis-weather-detail-list { padding: 0; margin: 0; list-style: none; }
+.advis-weather-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.advis-weather-days li { min-width: 0; }
+.advis-weather-days button {
+  width: 100%;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  padding: 5px 1px;
+  border: 1px solid var(--advis-rule, #31585f);
+  border-radius: 6px;
+  font-size: .67rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.advis-weather button:hover:not(:disabled) { border-color: var(--advis-accent, #8fe0e9); }
+.advis-weather-open small, .advis-weather-muted, .advis-weather-source { color: var(--advis-muted, #acc1ca); }
+.advis-weather-muted, .advis-weather-source { font-size: .82rem; }
+
+.advis-weather-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(32rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  max-width: none;
+  height: fit-content;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  margin: auto;
+  border: 1px solid var(--advis-rule, #31585f);
+  border-radius: 14px;
+  padding: 0;
+  background: var(--advis-panel, #102128);
+  color: var(--advis-ink, #e9f7fb);
+  box-shadow: 0 18px 55px rgb(0 0 0 / 45%);
+}
+.advis-weather-dialog::backdrop { background: rgb(0 8 12 / 62%); }
+.advis-weather-detail { display: grid; gap: 12px; padding: clamp(12px, 4vw, 20px); }
+.advis-weather-detail > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.advis-weather-detail h3 { font-size: 1.2rem; font-weight: 670; margin: 0; color: inherit; }
+.advis-weather-detail h3::before { content: none; }
+.advis-weather-close { flex: none; display: grid; min-height: 44px; min-width: 44px; place-items: center; }
+.advis-weather-condition { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.advis-weather-condition strong { font-size: 1.35rem; }
+.advis-weather-metrics { display: flex; gap: 15px; font-variant-numeric: tabular-nums; }
+.advis-weather-metrics dt { font-size: .75rem; color: var(--advis-muted, #acc1ca); }
+.advis-weather-metrics dd { margin: 0; font-weight: 650; }
+.advis-weather-detail-list { display: grid; gap: 7px; }
+.advis-weather-detail-list li {
+  display: grid;
+  grid-template-columns: minmax(0, .86fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 7px;
+  border-top: 1px solid var(--advis-rule, #31585f);
+  font-size: .8rem;
+}
+.advis-weather-actions { display: grid; justify-items: start; gap: 6px; }
+.advis-weather-actions button { display: inline-flex; align-items: center; min-height: 44px; gap: 7px; padding: 0 10px; border: 1px solid var(--advis-rule, #31585f); border-radius: 7px; }
+.advis-weather-actions button:disabled { opacity: .68; cursor: default; }
+.advis-weather-source a { color: var(--advis-accent, #8fe0e9); text-decoration: underline; text-underline-offset: 2px; }
+/* The invisible side padding closes the pointer gap between trigger and preview. */
+.advis-weather-peek-bridge {
+  position: fixed;
+  z-index: 50;
+  padding-inline: 8px;
+}
+.advis-weather-peek {
+  width: min(246px, calc(100vw - 36px));
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  box-sizing: border-box;
+  gap: 6px;
+  padding: 13px;
+  border: 1px solid #31585f;
+  border-radius: var(--advis-inner-radius, 14px);
+  color: #e9f7fb;
+  /* This hover preview is portaled to body and deliberately stays solid. */
+  background: #0d1a20;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 38%);
+  animation: advis-weather-peek-in 150ms cubic-bezier(.23,1,.32,1) both;
+}
+.advis-weather-peek :where(p, dl), .advis-weather-detail :where(p, dl) { margin-block: 0; }
+.advis-weather-peek-heading { font-weight: 650; font-size: .86rem; }
+.advis-weather-peek .advis-weather-condition { font-size: .8rem; }
+.advis-weather-outlook { width: min(354px, calc(100vw - 36px)); border-radius: 19px; }
+.advis-weather-outlook-days { list-style: none; margin: 0; padding: 0; }
+.advis-weather-outlook-days li {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) auto;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #284348;
+  padding: 7px 0;
+  font-size: .76rem;
+}
+.advis-weather-outlook-days .advis-weather-metrics { gap: 8px; }
+.advis-weather-outlook-days .advis-weather-metrics dt { font-size: .67rem; }
+.advis-weather-outlook-action {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 20px;
+  background: #142a33;
+  color: #d7f6fa;
+  font-size: .82rem;
+  cursor: pointer;
+}
+.advis-weather-outlook-action:hover { background: #1e3a44; }
+.advis-weather-outlook-action:focus-visible { outline: 2px solid #8fe0e9; outline-offset: 1px; }
+@media (max-width: 379px) {
+  .advis-weather-outlook-days li { grid-template-columns: minmax(0, 1fr) auto; }
+  .advis-weather-outlook-days .advis-weather-metrics { grid-column: 2; grid-row: 1 / span 2; }
+}
+@keyframes advis-weather-peek-in { from { transform: scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+.advis-weather-peek[data-weather-still] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .advis-weather-peek { animation: none; } }
+@media (max-width: 379px) {
+  .advis-weather-detail-list li { grid-template-columns: 1fr auto; }
+  .advis-weather-detail-list .advis-weather-condition { grid-row: 2; }
+  .advis-weather-detail-list .advis-weather-metrics { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* Keep the same forecast dialog available when the instrument rails are hidden. */
+.advis-weather[data-weather-compact] .advis-weather-open {
+  width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.advis-weather[data-weather-compact] .advis-weather-open:hover,
+.advis-weather[data-weather-compact] .advis-weather-open:focus-visible { border-color: var(--advis-accent, #8fe0e9); }
+.advis-weather[data-weather-compact] .advis-weather-open svg:last-child { width: 18px; height: 18px; }
+.advis-weather-days button :where(time, span) { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }

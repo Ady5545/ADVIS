@@ -9,13 +9,16 @@ import type { useSpeechRecognition } from './useSpeechRecognition';
 import { BUTLER_TONES, validButlerTone } from './assistant/butlerPersona.mjs';
 import { pronunciationPreviewText, recognitionLocale, type AnswerLength, type VoiceLanguage, type VoicePreferences } from './assistant/voiceModel';
 
-export function InputArea({ onSend, systemState, coreStatus, showCoreCaption, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, speechError, quiet, onToggleQuiet, canPreviewSpeech, onPreviewSpeech, setView, handTracking }: {
+import { WeatherExpansion } from './assistant/WeatherExpansion';
+
+export function InputArea({ onSend, systemState, coreStatus, showCoreCaption, weatherInRail, onOpenMissionCenter, onOpenPalette, draft: input, setDraft: setInput, voice, voicePrefs, setVoicePrefs, onStopSpeech, speechPending, speechError, quiet, onToggleQuiet, canPreviewSpeech, onPreviewSpeech, setView, handTracking }: {
   onSend: (text: string, file?: {name: string, content: string, isImage?: boolean, mimeType?: string} | null) => void, 
   systemState: SystemState,
   coreStatus: CoreStatus,
   showCoreCaption: boolean,
   onOpenMissionCenter: () => void,
   onOpenPalette: () => void,
+  weatherInRail: boolean,
   draft: string,
   setDraft: (text: string) => void,
   voice: ReturnType<typeof useSpeechRecognition>,
@@ -235,6 +238,9 @@ export function InputArea({ onSend, systemState, coreStatus, showCoreCaption, on
           aria-keyshortcuts="Control+k Meta+k" title="Command palette (Ctrl or ⌘ + K)" className="advis-icon-button grid min-h-11 min-w-11 place-items-center rounded-lg text-cyan-200">
           <Command size={18} aria-hidden="true" />
         </button>
+        <div className={weatherInRail ? 'xl:hidden' : undefined}>
+          <WeatherExpansion compact instrument />
+        </div>
         <button type="button" onClick={() => setView('settings')} aria-label="Open settings" className="advis-icon-button grid min-h-11 min-w-11 place-items-center rounded-lg text-cyan-200">
           <Settings size={18} aria-hidden="true" />
         </button>

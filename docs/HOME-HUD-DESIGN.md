@@ -50,3 +50,20 @@ search to command buttons; Home and End jump within results. Enter opens the
 focused result or the best match from search. Tab still reaches each separate
 pin control, and Escape closes the palette. Navigation never executes a tool
 automatically. The keyboard behavior follows the [W3C APG keyboard guidance](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).
+
+### Local forecast instrument
+
+The left instrument rail shows Today, Tomorrow and the Day after. Hovering the
+instrument opens a three-day outlook; hovering a loaded day previews that day.
+Click or use Enter for the full forecast with focus returned when it closes.
+When the rails are hidden, the weather icon beside the command palette gives
+the same three-day details, including on touch screens.
+
+Nothing requests location on mount or on hover. Only **Use device location**
+or **Refresh with device location** requests a browser reading, rounds it to
+two decimal places and sends one [Open-Meteo forecast request](https://open-meteo.com/en/docs).
+The right rail shares the temperature from that response rather than making
+its own request. ADVIS does not store the coordinates. Missing days retain
+their original slots, and a failed refresh keeps the previous snapshot with a
+warning. Hover can be dismissed with Escape (including before the preview
+appears), and quiet/reduced-motion settings skip the expansion animation.

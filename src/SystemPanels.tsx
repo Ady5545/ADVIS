@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { WeatherWidget } from './WeatherWidget';
+import { WeatherExpansion, useLocalWeather } from './assistant/WeatherExpansion';
 import { coreStatusText, type CoreStatus } from './useCoreStatus';
 
 function Panel({ title, children }: { title: string, children: React.ReactNode }) {
@@ -30,8 +30,7 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
   const [browserInfo, setBrowserInfo] = useState('');
   const [micStatus, setMicStatus] = useState<'INACTIVE' | 'ALLOWED' | 'DENIED'>('INACTIVE');
   const [isCharging, setIsCharging] = useState(false);
-  const [coords, setCoords] = useState<{lat: number, lng: number} | null>(null);
-  const [temp, setTemp] = useState<number | null>(null);
+  const { snapshot: weather } = useLocalWeather();
 
   useEffect(() => {
     // Get browser info
@@ -92,25 +91,6 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
       });
     }
 
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords;
-          setCoords({ lat: latitude, lng: longitude });
-          try {
-            const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`);
-            const data = await res.json();
-            if (data.current_weather) {
-              setTemp(data.current_weather.temperature);
-            }
-          } catch (err) {
-            console.warn("fetch warn:", (err as Error).message);
-          }
-        },
-        (err) => console.warn("geo warn:", err.message)
-      );
-    }
-
     return () => clearInterval(timer);
   }, []);
 
@@ -144,7 +124,7 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
         </Panel>
 
         <Panel title="Local weather">
-          <WeatherWidget />
+          <WeatherExpansion instrument />
         </Panel>
       </div>
     );
@@ -181,16 +161,10 @@ export function SystemPanels({ side, coreStatus }: { side: 'left' | 'right', han
             <dt className="hud-reading-label text-[var(--advis-muted)]">BROWSER</dt>
             <dd className="hud-reading-value max-w-[125px] truncate text-right text-[var(--advis-ink)]">{browserInfo}</dd>
           </div>
-          <div className="hud-readout grid gap-1">
-            <dt className="hud-reading-label text-[var(--advis-muted)]">COORDINATES</dt>
-            <dd className="hud-reading-value break-words tabular-nums text-[var(--advis-ink)]">
-              {coords ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : 'LOCATING...'}
-            </dd>
-          </div>
           <div className="hud-readout flex items-center justify-between gap-3">
             <dt className="hud-reading-label text-[var(--advis-muted)]">LOCAL TEMP</dt>
             <dd className="hud-reading-value tabular-nums text-[var(--advis-ink)]">
-              {temp !== null ? `${Math.round(temp)}°C` : 'SENSING...'}
+              {weather?.current ? `${Math.round(weather.current.temperature)}°C` : 'NOT LOADED'}
             </dd>
           </div>
         </dl>
