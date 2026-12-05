@@ -24,9 +24,10 @@ const { privateSchedulerRouter } = require("./src/assistant/privateSchedulerRout
 const { createPrivateScheduler } = require("./src/assistant/privateScheduler.cjs");
 const { createLocalOwnerWorkspace, ownerWorkspaceRouter } = require("./src/assistant/localOwnerWorkspace.cjs");
 const { selectOwnerContext } = require("./src/assistant/ownerContext.cjs");
+const { createPitaraTrafficHandler } = require("./src/assistant/pitaraTraffic.cjs");
 const { localIntelligenceRouter } = require("./src/assistant/localIntelligenceRouter.cjs");
 
-async function createApp({ privateScheduler = null, ownerWorkspace = null, serveBuilt = false, dataDirectory = null, localIntelligenceProvider } = {}) {
+async function createApp({ privateScheduler = null, ownerWorkspace = null, serveBuilt = false, dataDirectory = null, localIntelligenceProvider, pitaraTraffic } = {}) {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
@@ -91,6 +92,12 @@ async function createApp({ privateScheduler = null, ownerWorkspace = null, serve
   app.get("/api/mobile/health", requireMobileToken, (_req, res) => {
     res.status(200).json({ status: "ok", service: "advis-mobile-api" });
   });
+  // Express otherwise routes HEAD through GET, which would fetch the export needlessly.
+  app.head("/api/mobile/pitara", (_req, res) => res.set("Cache-Control", "no-store").set("Allow", "GET").sendStatus(405));
+  app.get("/api/mobile/pitara", (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  }, requireMobileToken, createPitaraTrafficHandler(pitaraTraffic));
   app.use('/models', express.static(path.join(process.cwd(), 'public', 'models'), { 
     maxAge: '1d', 
     etag: true, 

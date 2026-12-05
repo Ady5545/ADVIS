@@ -69,6 +69,7 @@ After deployment, verify `GET https://YOUR-SERVICE/health` reports `status: ok`.
 
 - `GET /api/mobile/health` — verifies the mobile token without spending an AI request.
 - `POST /api/mobile/advis` — forwards a prompt to the existing ADVIS turn-processing code.
+- `GET /api/mobile/pitara` — optional authenticated website traffic aggregates. [Pitara Pulse integration contract](docs/pitara-mobile-traffic.md).
 
 The browser endpoints `/api/advis` and `/api/jarvis` now require a paired local owner tab. Android continues to use the separate bearer-token endpoints, so the mobile contract does not depend on browser pairing or a Gemini key in the APK.
 
