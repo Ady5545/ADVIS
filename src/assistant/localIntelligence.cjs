@@ -32,6 +32,12 @@ const modelName = value => typeof value === 'string' && value.length <= 200 &&
 const cloudName = value => /(?:^|[-/:])cloud(?:$|[-/:.])/i.test(value);
 const remote = value => ['remote_host', 'remote_model'].some(key => Object.hasOwn(value, key) && value[key] !== '');
 
+function validateModelCheck(input) {
+  if (!object(input) || !hasOnly(input, ['model']) || !modelName(input.model)) throw new LocalIntelligenceError('INVALID_INPUT');
+  if (cloudName(input.model)) throw new LocalIntelligenceError('REMOTE_MODEL');
+  return { model: input.model };
+}
+
 function validateGenerationInput(input) {
   const invalid = () => { throw new LocalIntelligenceError('INVALID_INPUT'); };
   if (!object(input) || !hasOnly(input, ['model', 'mode', 'prompt', 'language', 'tone', 'sourceText', 'evidence']) ||
@@ -204,6 +210,17 @@ function createOllamaProvider({ fetchImpl = globalThis.fetch, now = Date.now, st
     });
     return readResponse(response);
   }
+  async function hasCompletion(model, active) {
+    const models = parseModels(await request('/api/tags', active));
+    const selected = models.find(row => row.id === model);
+    if (!selected) throw new LocalIntelligenceError('MODEL_UNAVAILABLE');
+    if (selected.remote) throw new LocalIntelligenceError('REMOTE_MODEL');
+    const details = await request('/api/show', active, { model: selected.id, verbose: false });
+    if (!object(details) || details.error || !Array.isArray(details.capabilities) || details.capabilities.length > 32 ||
+        details.capabilities.some(item => typeof item !== 'string')) throw new LocalIntelligenceError('INVALID_RESPONSE');
+    if (remote(details)) throw new LocalIntelligenceError('REMOTE_MODEL');
+    return details.capabilities.includes('completion');
+  }
   return {
     async status({ signal } = {}) {
       return exclusive(async () => {
@@ -218,27 +235,25 @@ function createOllamaProvider({ fetchImpl = globalThis.fetch, now = Date.now, st
         }
       });
     },
+    async checkModel(value, { signal } = {}) {
+      const { model } = validateModelCheck(value);
+      return exclusive(() => deadline(statusTimeoutMs, signal, async active => ({
+        model, completion: await hasCompletion(model, active),
+      })));
+    },
     async generate(value, { signal } = {}) {
       const input = validateGenerationInput(value);
       return exclusive(() => deadline(generationTimeoutMs, signal, async active => {
-        const models = parseModels(await request('/api/tags', active));
-        const selected = models.find(row => row.id === input.model);
-        if (!selected) throw new LocalIntelligenceError('MODEL_UNAVAILABLE');
-        if (selected.remote) throw new LocalIntelligenceError('REMOTE_MODEL');
-        const details = await request('/api/show', active, { model: selected.id, verbose: false });
-        if (!object(details) || details.error || !Array.isArray(details.capabilities) || details.capabilities.length > 32 ||
-            details.capabilities.some(item => typeof item !== 'string')) throw new LocalIntelligenceError('INVALID_RESPONSE');
-        if (remote(details)) throw new LocalIntelligenceError('REMOTE_MODEL');
-        if (!details.capabilities.includes('completion')) throw new LocalIntelligenceError('UNSUPPORTED_MODEL');
+        if (!await hasCompletion(input.model, active)) throw new LocalIntelligenceError('UNSUPPORTED_MODEL');
         const response = await request('/api/chat', active, {
-          model: selected.id, stream: false, think: false, keep_alive: '2m', messages: requestMessages(input),
+          model: input.model, stream: false, think: false, keep_alive: '2m', messages: requestMessages(input),
           options: { temperature: input.mode === 'file' ? 0 : 0.4, num_predict: 2048 },
           ...(input.mode === 'file' ? { format: fileAnswerFormat } : {}),
         });
-        return { provider: 'ollama', model: selected.id, mode: input.mode, ...parseAnswer(response, input), generatedAt: now() };
+        return { provider: 'ollama', model: input.model, mode: input.mode, ...parseAnswer(response, input), generatedAt: now() };
       }));
     },
   };
 }
 
-module.exports = { createOllamaProvider, validateGenerationInput, LocalIntelligenceError };
+module.exports = { createOllamaProvider, validateGenerationInput, validateModelCheck, LocalIntelligenceError };

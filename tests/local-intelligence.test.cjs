@@ -305,3 +305,38 @@ test('loopback router cancels disconnected generation and rejects concurrent ope
     assert.equal((await request('/status', { headers })).status, 200);
   });
 });
+
+test('model previews check only selected local metadata without sending a prompt', async () => {
+  const calls = [];
+  const provider = createOllamaProvider({ fetchImpl: fixtureFetch({
+    '/api/tags': { models: [{ name: 'embed:latest', size: 100 }, { name: 'chat:latest', size: 200 }] },
+    '/api/show': init => json({ capabilities: [JSON.parse(init.body).model === 'chat:latest' ? 'completion' : 'embedding'] }),
+  }, calls) });
+  assert.deepEqual(await provider.checkModel({ model: 'embed:latest' }), { model: 'embed:latest', completion: false });
+  assert.deepEqual(await provider.checkModel({ model: 'chat:latest' }), { model: 'chat:latest', completion: true });
+  for (const value of [{ model: 'chat:latest', prompt: 'private text' }, { model: 'chat:cloud' }, { model: 'https://example.com' }]) {
+    await assert.rejects(provider.checkModel(value), error => ['INVALID_INPUT', 'REMOTE_MODEL'].includes(error.code));
+  }
+  assert.deepEqual(calls.map(({route, body}) => ({route, body})), [
+    {route: '/api/tags', body: null}, {route: '/api/show', body: {model: 'embed:latest', verbose: false}},
+    {route: '/api/tags', body: null}, {route: '/api/show', body: {model: 'chat:latest', verbose: false}},
+  ]);
+});
+
+test('local model previews require pairing and a model-only request', async () => {
+  const calls = [];
+  const provider = createOllamaProvider({ fetchImpl: fixtureFetch({}, calls) });
+  await withRouter(provider, async (request, headers, workspace) => {
+    const check = (body, options = {}) => request('/check-model', { method: 'POST', body: JSON.stringify(body), headers, ...options });
+    assert.equal((await check({ model: 'fixture:latest' }, { headers: {} })).status, 404);
+    assert.equal((await check({ model: 'fixture:latest', prompt: 'not a metadata check' })).status, 400);
+    assert.equal(calls.length, 0);
+    const response = await check({ model: 'fixture:latest' });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { model: 'fixture:latest', completion: true });
+    workspace.revoke();
+    assert.equal((await check({ model: 'fixture:latest' })).status, 404);
+    assert.deepEqual(calls.map(call => call.route), ['/api/tags', '/api/show']);
+  });
+});

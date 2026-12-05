@@ -78,3 +78,19 @@ test('exports retain model attribution and exact file source labels and quotes',
   assert.match(exported, /> The launch date is 8 December\./);
   assert.match(exported, /review/i);
 });
+
+test('the selected model check is metadata-only and requires a matching boolean result', async () => {
+  const signal = new AbortController().signal;
+  const selected = 'embed:latest';
+  const check = result => model((path, init) => {
+    assert.equal(path, '/api/private/intelligence/check-model');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.get('X-ADVIS-Local'), 'intelligence-v1');
+    assert.equal(init.signal, signal);
+    assert.deepEqual(JSON.parse(init.body), { model: selected });
+    return Response.json(result);
+  }).checkLocalModel(selected, signal);
+  assert.equal(await check({ model: selected, completion: false }), false);
+  await assert.rejects(check({ model: 'different', completion: true }), /usable/);
+  await assert.rejects(check({ model: selected, completion: 'true' }), /usable/);
+});

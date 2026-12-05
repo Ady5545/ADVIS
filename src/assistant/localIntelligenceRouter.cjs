@@ -1,5 +1,5 @@
 const express = require('express');
-const { createOllamaProvider, validateGenerationInput, LocalIntelligenceError } = require('./localIntelligence.cjs');
+const { createOllamaProvider, validateGenerationInput, validateModelCheck, LocalIntelligenceError } = require('./localIntelligence.cjs');
 
 const errorStatus = {
   INVALID_INPUT: 400, REMOTE_MODEL: 400, MODEL_UNAVAILABLE: 409, UNSUPPORTED_MODEL: 400,
@@ -23,7 +23,10 @@ function localIntelligenceRouter({ authorize, provider = createOllamaProvider() 
   function run(operation) {
     return async (req, res) => {
       let input;
-      try { if (operation === 'generate') input = validateGenerationInput(req.body); }
+      try {
+        if (operation === 'generate') input = validateGenerationInput(req.body);
+        if (operation === 'checkModel') input = validateModelCheck(req.body);
+      }
       catch (error) { return fail(res, error); }
       if (active) return fail(res, new LocalIntelligenceError('BUSY'));
       active = true;
@@ -32,9 +35,10 @@ function localIntelligenceRouter({ authorize, provider = createOllamaProvider() 
       req.on('aborted', disconnected);
       res.on('close', disconnected);
       try {
-        const result = operation === 'generate'
-          ? await provider.generate(input, { signal: controller.signal })
-          : await provider.status({ signal: controller.signal });
+        const options = { signal: controller.signal };
+        const result = operation === 'status'
+          ? await provider.status(options)
+          : await provider[operation](input, options);
         if (!controller.signal.aborted && !res.destroyed) {
           if (!authorize(req)) return res.status(404).json({ code: 'UNAVAILABLE', error: 'The owner workspace is no longer paired.' });
           res.json(result);
@@ -54,6 +58,7 @@ function localIntelligenceRouter({ authorize, provider = createOllamaProvider() 
     return res.status(errorStatus[safe.code]).json({ code: safe.code, error: safe.message });
   }
   router.get('/status', run('status'));
+  router.post('/check-model', run('checkModel'));
   router.post('/generate', run('generate'));
   router.use((_req, res) => res.status(404).json({ code: 'INVALID_INPUT', error: 'Unknown local intelligence action.' }));
   router.use((error, _req, res, _next) => {

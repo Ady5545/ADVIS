@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BookOpen, ChevronDown, Cpu, Download, FileText, PenLine } from 'lucide-react';
 import { FILE_EVIDENCE_LIMITS, parseEvidenceFile, selectFileEvidence, type EvidenceDocument, type EvidenceSource } from './fileEvidence';
 import {
-  formatIntelligenceExport, generateLocalResponse, readLocalModelStatus,
+  checkLocalModel, formatIntelligenceExport, generateLocalResponse, readLocalModelStatus,
   type IntelligenceDraft, type IntelligenceLanguage, type IntelligenceMode, type IntelligenceResult,
   type IntelligenceTone, type ModelStatus,
 } from './intelligenceDeskModel';
@@ -34,6 +34,7 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
   const [tone, setTone] = useState<IntelligenceTone>('clear');
   const [status, setStatus] = useState<ModelStatus | null>(null);
   const [model, setModel] = useState('');
+  const [modelCheck, setModelCheck] = useState<{ model: string; completion: boolean } | null>(null);
   const [busy, setBusy] = useState<'check' | 'generate' | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -47,7 +48,8 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
   const request = useRef<AbortController | null>(null);
   const fileVersion = useRef(0);
   const prompt = prompts[mode];
-  const ready = status?.state === 'ready' && status.models.some(item => item.id === model);
+  const checkedSelection = modelCheck?.model === model ? modelCheck : null;
+  const ready = checkedSelection?.completion === true;
   const currentSelection = selection?.question === prompts.file.trim() ? selection : null;
 
   function stop(message = 'Stopped. Your inputs and reviewed draft are still here.') {
@@ -87,26 +89,32 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
     if (ownerPaired) return;
     stop();
     fileVersion.current++;
-    setStatus(null); setModel(''); setPrompts({ ...emptyPrompts }); setDocument(null);
+    setStatus(null); setModel(''); setModelCheck(null); setPrompts({ ...emptyPrompts }); setDocument(null);
     setSelection(null); setSnapshot(null); setOriginal(''); setEditedDraft(''); setDraftTitle('');
     setReading(false);
   }, [ownerPaired]);
 
-  async function checkModels() {
+  async function checkModels(selection?: string) {
     if (!open || !ownerPaired || request.current) return;
     const active = new AbortController();
     request.current = active;
-    setBusy('check'); setError(''); setNotice('');
-    const timeout = window.setTimeout(() => active.abort(), 8000);
+    setBusy('check'); setError(''); setNotice(''); setModelCheck(null);
+    const timeout = window.setTimeout(() => active.abort(), 12_000);
     try {
-      const next = await readLocalModelStatus(active.signal);
-      if (request.current !== active || active.signal.aborted) return;
-      setStatus(next);
-      setModel(previous => next.models.some(item => item.id === previous) ? previous : next.models[0]?.id ?? '');
+      let chosen = selection;
+      if (selection === undefined) {
+        const next = await readLocalModelStatus(active.signal);
+        if (request.current !== active || active.signal.aborted) return;
+        setStatus(next);
+        chosen = next.models.some(item => item.id === model) ? model : next.models[0]?.id ?? '';
+      }
+      setModel(chosen ?? '');
+      if (!chosen) return;
+      const completion = await checkLocalModel(chosen, active.signal);
+      if (request.current === active && !active.signal.aborted) setModelCheck({ model: chosen, completion });
     } catch (failure) {
       if (request.current !== active) return;
-      setStatus(null); setModel('');
-      setError(active.signal.aborted ? 'The connection check timed out. Start Ollama on this computer and check again.' : failure instanceof Error ? failure.message : 'Could not check local models.');
+      setError(active.signal.aborted ? 'The model check timed out. Start Ollama on this computer and check again.' : failure instanceof Error ? failure.message : 'Could not check the local model.');
     } finally {
       window.clearTimeout(timeout);
       if (request.current === active) { request.current = null; setBusy(null); }
@@ -212,7 +220,7 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
             <p className="max-w-prose text-sm text-slate-300">Your requests go to Ollama on this computer. ADVIS does not switch these requests to a cloud model.</p>
             <p role="status" className="break-words text-sm text-cyan-100">
               {busy === 'check' ? 'Checking local models…' : !status ? 'Connection not checked.' : status.state === 'ready'
-                ? `${status.models.length} downloaded ${status.models.length === 1 ? 'model' : 'models'} found. Text capability is checked before each request.`
+                ? `${status.models.length} downloaded ${status.models.length === 1 ? 'model' : 'models'} found.`
                 : status.state === 'no_models' ? 'No downloaded local models found. Download a text model in Ollama, then check again.'
                   : status.message || 'Ollama is unavailable. Start it on this computer, then check again.'}
             </p>
@@ -220,10 +228,15 @@ export function IntelligenceDesk({ open, ownerPaired, requested, draft }: {
           </div>
           <button type="button" onClick={() => void checkModels()} disabled={!!busy} className={button + ' self-start'}>Check local models</button>
           {status?.state === 'ready' && <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Model
-            <select className={field} value={model} disabled={!!busy} onChange={event => setModel(event.target.value)}>
+            <select aria-label="Model" aria-describedby="advis-model-detail" className={field} value={model} disabled={!!busy} onChange={event => void checkModels(event.target.value)}>
               {status.models.map(item => <option key={item.id} value={item.id}>{item.id}</option>)}
             </select>
-            {selectedModel && <span className="text-xs text-slate-400">{(selectedModel.sizeBytes / 1_000_000_000).toFixed(2)} GB on disk · Speed and answer quality depend on this model and your hardware.</span>}
+            <span id="advis-model-detail" className="text-xs text-slate-400" role="status">
+              {busy === 'check' ? 'Checking whether the selected model can generate text…' : checkedSelection
+                ? checkedSelection.completion ? 'Text generation supported.' : 'This model cannot generate text. Choose another installed model.'
+                : 'Text capability not confirmed. Check local models to retry.'}
+              {selectedModel && ` ${(selectedModel.sizeBytes / 1_000_000_000).toFixed(2)} GB on disk.`}
+            </span>
           </label>}
           <details className="text-sm text-slate-300 sm:col-span-2"><summary className="cursor-pointer text-cyan-100">Connection help</summary>
             <p className="mt-2 max-w-prose">Use Ollama’s standard local connection with a downloaded model. Cloud models are excluded. A model is never downloaded or started by the Check button.</p>

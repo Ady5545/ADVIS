@@ -112,3 +112,7 @@ The baseline at 1440, 390 and 320 px showed a cramped mobile navigation strip, a
 - Intelligence Desk precedes guide starters. Ask, Write and Read a file are visible in the first dialog viewport at 320/390 px. Inputs, selected tasks, disabled actions, result panels and keyboard focus have a consistent hierarchy.
 - All 201 tests, strict TypeScript and the production build pass. The 14 integrated Intelligence Desk workflow checks also pass using the synthetic local-model fixture. Real model quality remains unverified.
 - Browser inspection covered 1440×1000, 1280×1000, 390×844, 320×740 and 390×740 with no horizontal overflow or page errors. Quiet layout, voice settings, keyboard navigation, long multiline drafts and overdue reminders were exercised. Review findings corrected: clipped Settings focus at 320 px, a long draft covering the last reply, and the due-reminder badge colliding with the taller phone header and conversation timestamp.
+
+## Installed model readiness
+
+Intelligence Desk checks the selected local model’s [completion metadata](https://docs.ollama.com/api-reference/show-model-details) before enabling Ask, Write, or file answers. An embedding-only model stays selectable for inspection but is labeled as unable to generate text. Changing models does not send a prompt. Generation still rechecks the model because it can be removed or replaced after setup. No account, API key, model download, or hosted fallback was added.

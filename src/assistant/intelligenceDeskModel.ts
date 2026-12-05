@@ -68,6 +68,15 @@ export async function readLocalModelStatus(signal: AbortSignal): Promise<ModelSt
   return data as ModelStatus;
 }
 
+export async function checkLocalModel(model: string, signal: AbortSignal): Promise<boolean> {
+  const data = await readResponse(await ownerWorkspaceFetch('/api/private/intelligence/check-model', {
+    method: 'POST', headers: { 'X-ADVIS-Local': 'intelligence-v1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }), signal,
+  }));
+  if (!record(data) || data.model !== model || typeof data.completion !== 'boolean') throw unusable();
+  return data.completion;
+}
+
 export async function generateLocalResponse(input: GenerationInput, signal: AbortSignal): Promise<IntelligenceResult> {
   const data = await readResponse(await ownerWorkspaceFetch('/api/private/intelligence/generate', {
     method: 'POST', headers: { 'X-ADVIS-Local': 'intelligence-v1', 'Content-Type': 'application/json' },
