@@ -1133,7 +1133,8 @@ export default function App({ ownerWorkspace = { paired: false } }: { ownerWorks
       <DeviceNetwork visible={currentView === 'devices'} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onCommand={id => {
         setPaletteOpen(false);
-        if (id === 'devices' || id === 'settings') setCurrentView(id);
+        if (id === 'memory-view') setCurrentView('memory');
+        else if (id === 'devices' || id === 'settings' || id === 'history' || id === 'projects' || id === 'status') setCurrentView(id);
         else openMission(id === 'center' ? null : id);
       }} />
       <MissionCenter

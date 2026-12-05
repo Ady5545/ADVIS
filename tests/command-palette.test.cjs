@@ -19,7 +19,7 @@ function storage(initial = null) {
 test('palette searches the fixed navigation catalog by label and keyword', () => {
   assert.deepEqual(searchCommands('pointer walkthrough', []).map(command => command.id), ['guide']);
   assert.deepEqual(COMMANDS.map(({ id }) => id).sort(),
-    ['briefing', 'calendar', 'center', 'daily', 'decisions', 'devices', 'guide', 'inbox', 'intelligence', 'reminders', 'research', 'settings', 'templates', 'timers']);
+    ['briefing', 'calendar', 'center', 'daily', 'decisions', 'devices', 'guide', 'history', 'inbox', 'intelligence', 'memory-view', 'projects', 'reminders', 'research', 'settings', 'status', 'templates', 'timers']);
   assert.deepEqual(searchCommands('local model', []).map(({ id }) => id), ['intelligence']);
   assert.deepEqual(searchCommands('  DECISION  journal ', []).map(({ id }) => id), ['decisions']);
   assert.deepEqual(searchCommands('wikipedia lookup', []).map(({ id }) => id), ['research']);
@@ -54,4 +54,15 @@ test('corrupt or blocked storage does not acknowledge a pin change', () => {
   blocked.setItem = () => { throw new Error('Storage blocked'); };
   assert.throws(() => togglePin(blocked, 'devices'), /blocked/i);
   assert.deepEqual(readPins(blocked), []);
+});
+
+
+test('named destinations beat pinned keyword matches, with pins still first on empty searches', () => {
+  const pins = ['decisions', 'intelligence'];
+  assert.equal(searchCommands('', pins)[0].id, 'decisions');
+  assert.equal(searchCommands('history', pins)[0].id, 'history');
+  assert.equal(searchCommands('research', pins)[0].id, 'research');
+  assert.equal(searchCommands('/write', pins)[0].id, 'intelligence');
+  assert.equal(searchCommands('battery', pins)[0].id, 'status');
+  assert.equal(searchCommands('saved project', pins)[0].id, 'projects');
 });

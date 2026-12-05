@@ -37,3 +37,16 @@ Keep existing IDs, handlers and native dialog semantics. Verify typed commands, 
 - Ordinary motion, reduced motion, quiet desktop/phone layouts, voice controls, slash focus, command palette → Intelligence Desk, typed `/ask`, long transcripts, multiline drafts, due reminders and a real local `open v12 engine` → Exit lifecycle were exercised. The weather keyboard case used explicitly synthetic local fixtures. Final captures had no page or shader errors; no external requests were sent by the isolated test session.
 - Independent review caught and corrected signed GLSL exponentiation, permission-color overrides, forecast keyboard dismissal and short-screen layout issues. The final phone check confirms an unscrolled, fully visible greeting and timestamp with and without a due reminder.
 - Browser rendering used packaged Chromium with software WebGL. This verifies rendering and interactions, not real-device GPU performance. No live-model quality claim or new hosting deployment is part of this cosmetic change.
+
+### Keyboard launch surface
+
+The command palette now indexes Projects, Conversation history, Memory core, and
+System status in addition to its existing tools and Intelligence Desk. On a
+blank search, saved pins still appear first; when searching, the actual command
+name outranks keyword-only matches. A typed slash can precede a search term.
+
+Open with the on-screen Palette button or Ctrl/Cmd+K. Up or Down moves from the
+search to command buttons; Home and End jump within results. Enter opens the
+focused result or the best match from search. Tab still reaches each separate
+pin control, and Escape closes the palette. Navigation never executes a tool
+automatically. The keyboard behavior follows the [W3C APG keyboard guidance](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).

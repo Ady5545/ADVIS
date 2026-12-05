@@ -13,6 +13,10 @@ export const COMMANDS = [
   { id: 'templates', label: 'Prompt templates', keywords: 'saved reusable instructions' },
   { id: 'decisions', label: 'Decision journal', keywords: 'notes history reasons' },
   { id: 'briefing', label: 'Admission Pitara briefing', keywords: 'traffic analytics report' },
+  { id: 'history', label: 'Conversation history', keywords: 'previous chats saved conversation transcripts' },
+  { id: 'projects', label: 'Projects', keywords: 'saved project workspace' },
+  { id: 'memory-view', label: 'Memory core', keywords: 'recall saved facts context' },
+  { id: 'status', label: 'System status', keywords: 'connection battery diagnostics microphone' },
   { id: 'settings', label: 'Settings', keywords: 'preferences configure' },
 ] as const;
 export type CommandId = typeof COMMANDS[number]['id'];
@@ -39,10 +43,20 @@ export function togglePin(storage: PinStorage, id: CommandId): CommandId[] {
 }
 
 export function searchCommands(query: string, pins: readonly CommandId[]) {
-  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  const phrase = normalize(query).replace(/^\//, '').replace(/\s+/g, ' ');
+  const terms = phrase.split(' ').filter(Boolean);
   const priorities = new Map(pins.map((id, index) => [id, index]));
+  const pinRank = (id: CommandId) => priorities.get(id) ?? COMMANDS.length;
+  const rank = (label: string) => {
+    if (!phrase) return 0;
+    if (label === phrase) return -3;
+    if (label.startsWith(phrase)) return -2;
+    if (terms.every(term => label.includes(term))) return -1;
+    return 0;
+  };
   return COMMANDS.filter(command => {
     const words = normalize(command.label + ' ' + command.keywords);
     return terms.every(term => words.includes(term));
-  }).sort((left, right) => (priorities.get(left.id) ?? COMMANDS.length) - (priorities.get(right.id) ?? COMMANDS.length));
+  }).sort((left, right) => rank(normalize(left.label)) - rank(normalize(right.label)) ||
+    pinRank(left.id) - pinRank(right.id));
 }
